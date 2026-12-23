@@ -10,7 +10,7 @@ namespace AiDeck
     {
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int RegisterWindowMessage(string s);
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
-        public const string Version = "0.4.2";
+        public const string Version = "0.5.0";
         public static readonly int ShowMessage = RegisterWindowMessage("AiDeck.Show.1"), QuitMessage = RegisterWindowMessage("AiDeck.Quit.1");
 
         [STAThread]

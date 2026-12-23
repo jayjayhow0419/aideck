@@ -67,7 +67,8 @@ It also has gaps: Windows only, no prompt broadcasting, and it's a young project
 - **Clean taskbar**: docked desktop apps no longer take up taskbar space
 - **Release** by dragging a title bar out, or right-click → Release. It won't reopen by itself
 - **Separate login per web window**, kept until the site expires it
-- **Quota and next reset** on each window in local time, refreshed every 5 minutes by default (change it in ☰)
+- **Quota as coloured bars** on each window: the longer the bar, the more is left. Green is plenty, amber is 40% or less, red is 15% or less. Refreshed every 5 minutes by default (change it in ☰)
+- **Two limits, two bars**, for example 5 hours and weekly. Narrow windows shorten them; hover to see everything and the reset times
 - **Teach it a new site**: open its quota page once and AiDeck remembers
 - Categories, one-click layout, enlarge and restore, hide page clutter
 - Light, dark or system theme; Simplified and Traditional Chinese, English, Japanese and Korean
@@ -136,6 +137,12 @@ Send this repository's link to an agent that can use your PC, and say:
 
 [AGENTS.md](AGENTS.md) covers download, checksum and silent install. Sign in to your accounts yourself, and don't give an agent your passwords.
 
+## Updates
+
+AiDeck tells you when a new version is out. **Update now** downloads it, checks its checksum, installs it and reopens AiDeck with your layout and logins intact. You can also use **Check for updates** in ☰, or turn off automatic checks there. The portable version opens the download page instead.
+
+Versions up to 0.4.2 don't have this, so install the new version by hand once.
+
 ## Data and privacy
 
 No server, no analytics, no data collection. Layout and logins stay on your PC, separate from the program:
@@ -145,7 +152,7 @@ No server, no analytics, no data collection. Layout and logins stay on your PC, 
 
 That folder contains your logins. **Don't share it.** Uninstalling keeps it; delete it by hand if you want it gone.
 
-Quotas are read from what each site's usage page displays. Your login data isn't extracted or sent anywhere.
+Checking for updates opens the release page on GitHub and sends no account or usage data. Quotas are read from what each site's usage page displays. Your login data isn't extracted or sent anywhere.
 
 ## Limitations
 
@@ -169,13 +176,13 @@ Quotas are read from what each site's usage page displays. Your login data isn't
 - 64-bit Windows only. No Mac, Linux or phones
 - It can't send one prompt to several AIs, or pass content between windows
 - Every web window uses memory, so more windows use more
-- No automatic updates. New versions are downloaded and installed by hand
 - Check each platform's terms on automated reading of pages
 
 ## Not tested yet
 
 - Windows 11, or any PC other than the developer's
 - The AIs marked ⚪ above, and quotas other than Muse
+- The full update from inside the app (new in 0.5.0)
 - Dropping a whole browser window to read its address
 - The fallback sign-in window with Firefox, Brave or Vivaldi
 - Building from source on Windows (the current installer was built on Linux)

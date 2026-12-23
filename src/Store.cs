@@ -37,7 +37,7 @@ namespace AiDeck
         public int X, Y, W, H; public bool Max;
         public Dictionary<string, Route> Routes = new Dictionary<string, Route>();
         public int QuotaMinutes = 5;               // 0 = only when clicked
-        public string Lang = "", Theme = "";     // "" = like Windows
+        public bool NoUpdateCheck; public string Lang = "", Theme = "";     // "" = like Windows
         public string View = "all";
         public string MuseAction = "";         // where muse.ai keeps its usage reader; found once, shared by all accounts
     }

@@ -33,7 +33,7 @@ namespace AiDeck
         Task<CoreWebView2Environment> env;
         public float Scale => DeviceDpi / 96f;
         int S(double v) => (int)Math.Round(v * Scale);
-        Font fText, fBold, fIcon;
+        Font fText, fBold, fIcon, fSmall;
 
         static readonly string[][] Presets = Catalog.Web.Where(x => x != null).ToArray();
         static readonly string[] CodeApps = { "cmd", "powershell", "pwsh", "windowsterminal", "conhost", "code", "cursor", "windsurf", "codex", "antigravity", "devenv", "idea64", "pycharm64", "trae", "qoder", "codebuddy", "kiro", "zed", "warp" };
@@ -65,17 +65,17 @@ namespace AiDeck
                 p.DragDrop += (s, e) => { urlOver = false; Canvas.Invalidate(); bar.Invalidate(); var d = Dropped(e.Data); Later(() => { if (d.Item1 != null) AddUrlDropped(d.Item1); else if (d.Item2 != null) AddProgram(d.Item2); }); };
             }
             foreach (var i in State.Items) tiles.Add(Make(i));
-            tick.Tick += (s, e) => { if (tiles.Any(t => !t.Item.IsWeb)) { history.Enqueue(new HashSet<IntPtr>(Native.AppWindows())); if (history.Count > 8) history.Dequeue(); } foreach (var t in tiles.ToArray()) t.Tick(); foreach (var t in tiles.OfType<AppTile>().Where(t => t.IdleSince < DateTime.Now.AddSeconds(-10) && !t.OnScreen).ToArray()) Merge(t); }; save.Tick += (s, e) => SaveNow(); follow.Tick += (s, e) => FollowDrag();
+            tick.Tick += (s, e) => { if (DateTime.Now > nextLook) LookForUpdate(false); if (tiles.Any(t => !t.Item.IsWeb)) { history.Enqueue(new HashSet<IntPtr>(Native.AppWindows())); if (history.Count > 8) history.Dequeue(); } foreach (var t in tiles.ToArray()) t.Tick(); foreach (var t in tiles.OfType<AppTile>().Where(t => t.IdleSince < DateTime.Now.AddSeconds(-10) && !t.OnScreen).ToArray()) Merge(t); }; save.Tick += (s, e) => SaveNow(); follow.Tick += (s, e) => FollowDrag();
             hookProc = OnWinEvent; SystemEvents.UserPreferenceChanged += SystemThemeChanged;
             Shown += (s, e) =>
             {
                 hook1 = Native.SetWinEventHook(Native.EV_MOVE_START, Native.EV_MOVE_END, IntPtr.Zero, hookProc, 0, 0, 2);
                 hook2 = Native.SetWinEventHook(Native.EV_FOREGROUND, Native.EV_FOREGROUND, IntPtr.Zero, hookProc, 0, 0, 2);
-                Relayout(); foreach (var t in tiles.OfType<AppTile>().ToArray()) t.StartOrFind(); tick.Start(); Catalog.Look();
+                Relayout(); foreach (var t in tiles.OfType<AppTile>().ToArray()) t.StartOrFind(); tick.Start(); Catalog.Look(); nextLook = DateTime.Now.AddSeconds(20);
             };
         }
         Tile Make(Item i) => i.IsWeb ? (Tile)new WebTile(i, this) : new AppTile(i, this);
-        void Fonts() { fText?.Dispose(); fBold?.Dispose(); fIcon?.Dispose(); fText = new Font(Theme.FontName, 12f * Scale, GraphicsUnit.Pixel); fBold = new Font(Theme.FontName, 12.5f * Scale, FontStyle.Bold, GraphicsUnit.Pixel); fIcon = new Font(Theme.FontName, 15f * Scale, GraphicsUnit.Pixel); }
+        void Fonts() { fText?.Dispose(); fBold?.Dispose(); fIcon?.Dispose(); fSmall?.Dispose(); fSmall = new Font(Theme.FontName, 11f * Scale, GraphicsUnit.Pixel); fText = new Font(Theme.FontName, 12f * Scale, GraphicsUnit.Pixel); fBold = new Font(Theme.FontName, 12.5f * Scale, FontStyle.Bold, GraphicsUnit.Pixel); fIcon = new Font(Theme.FontName, 15f * Scale, GraphicsUnit.Pixel); }
 
         // ---------- shared helpers ----------
         public void Later(Action a) { if (!IsDisposed && IsHandleCreated) BeginInvoke(a); }
@@ -399,25 +399,15 @@ Action<string> read = u => Later(() =>
             int x = r.X + S(10); var ic = new Rectangle(x, r.Y + S(6), S(16), S(16));
             if (t.Icon != null) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(t.Icon, ic); } else using (var b = new SolidBrush(c)) g.FillEllipse(b, new Rectangle(x + S(4), r.Y + S(10), S(8), S(8)));
             x = ic.Right + S(7); int right = BtnBig(t).X - S(6);
-            var u = t.Usage; int nameW = Wide(g, t.Item.Name, fBold); t.QuotaRect = Rectangle.Empty; var w = u?.Tightest;
-            List<string> texts; Color ink = Theme.Dim;
-            if (u != null && (w != null || u.Extra != "" || u.Count != "")) { texts = u.Texts(); if (w != null && w.Left <= 10) ink = Theme.C(Theme.Dark ? "#FF8E7A" : "#C8432B"); }
-            else if (t.Provider == null) texts = new List<string>();
-            else if (!t.Readable) { texts = t.Item.IsWeb ? new List<string> { "点这里设置额度", "设置额度" } : new List<string> { "没有额度信息" }; }
-            else if (t.NeedsSignIn || (u != null && u.Error == "login")) { texts = new List<string> { "登录后显示额度", "登录看额度" }; ink = Theme.Accent; }
-            else texts = u == null ? new List<string> { "正在读额度…" } : new List<string> { "额度读不到，点击重试", "额度读不到" };
-            int room = right - x - Math.Min(nameW, S(64)) - S(14); var txt = texts.Select(L.T).FirstOrDefault(q => Wide(g, q, fText) <= room);
-            if (txt != null)
-            {
-                int tw = Wide(g, txt, fText), bw = w != null && room - tw > S(130) ? S(44) : 0; var tr = new Rectangle(right - tw, r.Y, tw, h);
-                TextRenderer.DrawText(g, txt, fText, tr, ink, Left); t.QuotaRect = tr;
-                if (bw > 0)
-                {
-                    var br = new Rectangle(tr.X - bw - S(7), r.Y + S(12), bw, S(4)); Theme.Fill(g, br, S(2), Theme.Line);
-                    Theme.Fill(g, new Rectangle(br.X, br.Y, (int)(bw * w.Left / 100), br.Height), S(2), w.Left <= 10 ? Theme.C("#E5604C") : w.Left <= 30 ? Theme.C("#E5A14C") : c); right = br.X - S(8);
-                }
-                else right = tr.X - S(8);
-            }
+            var u = t.Usage; int nameW = Wide(g, t.Item.Name, fBold); t.QuotaRect = Rectangle.Empty; List<List<Chip>> ways;
+            Func<bool, string[], List<List<Chip>>> say = (accent, q) => q.Select(z => new List<Chip> { new Chip { Label = L.T(z), Accent = accent } }).ToList();
+            if (u != null && (u.Tightest != null || u.Extra != "" || u.Count != "")) ways = QuotaBar.Ways(u, DateTime.Now);
+            else if (t.Provider == null) ways = new List<List<Chip>>();
+            else if (!t.Readable) ways = t.Item.IsWeb ? say(false, new[] { "点这里设置额度", "设置额度" }) : say(false, new[] { "没有额度信息" });
+            else if (t.NeedsSignIn || (u != null && u.Error == "login")) ways = say(true, new[] { "登录后显示额度", "登录看额度" });
+            else ways = u == null ? say(false, new[] { "正在读额度…" }) : say(false, new[] { "额度读不到，点击重试", "额度读不到" });
+            int room = right - x - Math.Min(nameW, S(64)) - S(12); var way = ways.FirstOrDefault(q => QuotaBar.Width(g, q, fSmall, fBold, Scale) <= room);
+            if (way != null) { t.QuotaRect = QuotaBar.Paint(g, way, right, r.Y, h, fSmall, fBold, Scale, hoverTile == t && hoverPart == "quota"); right = t.QuotaRect.X - S(8); }
             TextRenderer.DrawText(g, t.Item.Name, fBold, new Rectangle(x, r.Y, Math.Max(0, Math.Min(nameW + S(4), right - x)), h), Theme.Text, Left);
             if (hoverTile == t && hoverPart == "more") Theme.Fill(g, BtnMore(t), S(6), Theme.Hover);
             using (var b = new SolidBrush(Theme.Dim)) for (int i = -1; i <= 1; i++) { var m = BtnMore(t); g.FillEllipse(b, m.X + m.Width / 2f + i * S(5) - S(1.5), m.Y + m.Height / 2f - S(1.5), S(3), S(3)); }
@@ -573,6 +563,29 @@ Action<string> read = u => Later(() =>
         List<Group> GroupsNow() => State.Cats.Where(c => State.View == "all" || c.Id == State.View).Select(c => new Group { Cat = c.Id, Narrow = tiles.Any(t => t.Item.Cat == c.Id) && tiles.Where(t => t.Item.Cat == c.Id).All(t => t.Item.IsWeb), Ids = tiles.Where(t => t.Item.Cat == c.Id).Select(t => t.Item.Id).ToList() }).ToList();
         public void Center(Form f) { var a = Screen.FromControl(this).WorkingArea; f.Location = new Point(Math.Max(a.Left, Math.Min(a.Right - f.Width, Location.X + (Width - f.Width) / 2)), Math.Max(a.Top, Math.Min(a.Bottom - f.Height, Location.Y + (Height - f.Height) / 2))); }
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        // ---------- updates ----------
+        DateTime nextLook = DateTime.MaxValue; string newVersion = ""; bool updating;
+        /// <summary>Once after the start and then once a day, unless turned off in the menu; also when the person asks.</summary>
+        async void LookForUpdate(bool asked)
+        {
+            nextLook = DateTime.Now.AddHours(24); if (!asked && State.NoUpdateCheck || updating) return; string v, bad = "";
+            try { v = await Updater.Latest(); } catch (Exception e) when (e is System.Net.WebException || e is IOException) { v = ""; bad = e.Message; }
+            if (closing || IsDisposed) return;
+            if (Updater.Newer(v, Program.Version)) { bool told = newVersion == v; newVersion = v; bar.Invalidate(); if (asked || !told) toast.Say(L.F(Updater.Installed ? "有新版本 {0}，更新时会自动重开" : "有新版本 {0}", v), Updater.Installed ? "现在更新" : "打开下载页", UpdateNow, 15000); }
+            else if (asked) toast.Say(v == "" ? "检查更新失败：" + bad : L.F("已经是最新版本 {0}", Program.Version));
+        }
+        async void UpdateNow()
+        {
+            if (updating || newVersion == "") return; if (!Updater.Installed) { Open(Updater.Page); return; }
+            updating = true; try
+            {
+                toast.Say(L.F("正在下载 {0}%", 0), "", null, 120000); var file = await Updater.Download(newVersion, p => Later(() => { if (updating) toast.Say(L.F("正在下载 {0}%", p), "", null, 120000); }));
+                if (closing || IsDisposed) return; SaveNow(); toast.Say("正在更新，马上重新打开", "", null, 60000);
+                using (Process.Start(new ProcessStartInfo(file, "/S /RESTART") { UseShellExecute = false })) { }      // 安装程序会请 AiDeck 自己关闭，装好再打开
+            }
+            catch (Exception e) when (e is System.Net.WebException || e is IOException || e is InvalidDataException || e is UnauthorizedAccessException || e is System.ComponentModel.Win32Exception) { if (!closing && !IsDisposed) toast.Say("更新失败：" + e.Message, "打开下载页", () => Open(Updater.Page), 15000); }
+            finally { updating = false; }
+        }
         ContextMenuStrip MainMenu()
         {
             var m = NewMenu(); Add(m.Items, "全屏　F11", ToggleFull, full);
@@ -582,7 +595,8 @@ Action<string> read = u => Later(() =>
             var lang = Add(m.Items, L.T("语言") == "Language" ? "语言" : L.T("语言") + " / Language", null); Add(lang.DropDownItems, "跟随系统", () => SetLang(""), string.IsNullOrEmpty(State.Lang)); foreach (var v in L.Names) { var x = v[0]; Add(lang.DropDownItems, v[1], () => SetLang(x), State.Lang == x); }
             var often = Add(m.Items, "额度更新间隔", null); foreach (var v in new[] { 5, 10, 15, 30, 60, 0 }) { int x = v; Add(often.DropDownItems, v == 0 ? "只在点击时更新" : L.F("每 {0} 分钟", v), () => { State.QuotaMinutes = x; foreach (var t in tiles) t.IntervalChanged(); SaveSoon(); }, State.QuotaMinutes == v); }
             Add(m.Items, "新建分类…", () => EditCat(null)); Add(m.Items, "恢复默认布局", () => { State.Weights.Clear(); SaveSoon(); Relayout(); });
-            m.Items.Add(new ToolStripSeparator()); Add(m.Items, "打开数据文件夹（含登录，勿分享）", () => Open(Store.Dir)); Add(m.Items, "AiDeck " + Program.Version + ((ModifierKeys & Keys.Shift) == 0 ? "" : "　　层级 " + Native.Raised + "/" + orders + "　激活 " + focus + "　布局 " + layouts + "　重画 " + paints), null).Enabled = false; return m;
+            m.Items.Add(new ToolStripSeparator()); if (newVersion != "") Add(m.Items, L.F("更新到 {0}", newVersion), UpdateNow); else Add(m.Items, "检查更新", () => LookForUpdate(true)); Add(m.Items, "自动检查更新", () => { State.NoUpdateCheck = !State.NoUpdateCheck; SaveSoon(); }, !State.NoUpdateCheck);
+            Add(m.Items, "打开数据文件夹（含登录，勿分享）", () => Open(Store.Dir)); Add(m.Items, "AiDeck " + Program.Version + ((ModifierKeys & Keys.Shift) == 0 ? "" : "　　层级 " + Native.Raised + "/" + orders + "　激活 " + focus + "　布局 " + layouts + "　重画 " + paints), null).Enabled = false; return m;
         }
         void EditCat(Category c)
         {
@@ -615,6 +629,7 @@ Action<string> read = u => Later(() =>
             Theme.Fill(g, add, S(8), barHover == "add" || urlOver ? Theme.Accent : Theme.Card); if (barHover == "more") Theme.Fill(g, more, S(8), Theme.Hover);
             using (var p = new Pen(barHover == "add" || urlOver ? Theme.Back : Theme.Text, S(1.8))) { int cx = add.X + add.Width / 2, cy = add.Y + h / 2, k = S(6); g.DrawLine(p, cx - k, cy, cx + k, cy); g.DrawLine(p, cx, cy - k, cx, cy + k); }
             using (var p = new Pen(Theme.Dim, S(1.6))) for (int i = -1; i <= 1; i++) { int cy = more.Y + h / 2 + i * S(5); g.DrawLine(p, more.X + S(9), cy, more.Right - S(9), cy); }
+            if (newVersion != "") using (var b = new SolidBrush(Theme.Accent)) g.FillEllipse(b, more.Right - S(10), more.Y + S(3), S(7), S(7));
             barHits.Add(new KeyValuePair<string, Rectangle>("add", add)); barHits.Add(new KeyValuePair<string, Rectangle>("more", more));
         }
         void BarDown(object s, MouseEventArgs e)

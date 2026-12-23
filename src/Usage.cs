@@ -44,18 +44,8 @@ namespace AiDeck
             int days = (t.Date - now.Date).Days; var time = t.ToString("HH:mm");
             return days == 0 ? L.F("今天 {0}", time) : days == 1 ? L.F("明天 {0}", time) : days > 1 && days < 7 ? L.F("周" + "日一二三四五六"[(int)t.DayOfWeek] + " {0}", time) : L.F("{0}月{1}日 {2}", t.Month, t.Day, time, t.ToString("MMM", CultureInfo.InvariantCulture));
         }
-        static string Pct(double p) => (p > 0 && p < 1 ? "<1" : Math.Floor(p + 1e-6).ToString("0")) + "%";
+        public static string Pct(double p) => (p > 0 && p < 1 ? "<1" : Math.Floor(p + 1e-6).ToString("0")) + "%";
 
-        /// <summary>Texts for the title bar, longest first; the first one that fits is shown.</summary>
-        public List<string> Texts()
-        {
-            var l = new List<string>(); var w = Tightest;
-            if (w == null) { if (Count != "") l.Add(L.F("剩 {0}", Count)); else if (Extra != "") l.Add(L.F("额外 {0}", Extra)); return l; }
-            string left = L.F("剩 {0}", Pct(w.Left)), ex = Extra != "" ? " · " + L.F("额外 {0}", Extra) : "";
-            if (w.Resets != null) { var at = When(w.Resets.Value, DateTime.Now); if (ex != "") l.Add(left + ex + " · " + L.F("{0} 重置", at)); l.Add(left + " · " + L.F("{0} 重置", at)); l.Add(left + " · " + at); }
-            else if (ex != "") l.Add(left + ex);
-            l.Add(left); l.Add(Pct(w.Left)); return l;
-        }
         public string Full
         {
             get

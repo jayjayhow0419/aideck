@@ -2,7 +2,8 @@ Unicode true
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 !include "x64.nsh"
-!define VER "0.4.2"
+!include "FileFunc.nsh"
+!define VER "0.5.0"
 !define UN "Software\Microsoft\Windows\CurrentVersion\Uninstall\AiDeck"
 Name "AiDeck"
 OutFile "dist/AiDeck-Setup.exe"
@@ -19,7 +20,7 @@ InstallDirRegKey HKCU "Software\AiDeck" "InstallDir"
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
-VIProductVersion "0.4.2.0"
+VIProductVersion "0.5.0.0"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "ProductName" "AiDeck"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileDescription" "AiDeck 安装程序"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileVersion" "${VER}"
@@ -78,6 +79,13 @@ Section
   WriteRegStr HKCU "${UN}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${UN}" "NoModify" 1
   WriteRegDWORD HKCU "${UN}" "NoRepair" 1
+  ; AiDeck 自己更新时带 /RESTART：装好后重新打开
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/RESTART" $R1
+  ${IfNot} ${Errors}
+    Exec '"$INSTDIR\AiDeck.exe"'
+  ${EndIf}
 SectionEnd
 
 !macro CloseRunningFn un

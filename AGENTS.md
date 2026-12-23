@@ -52,8 +52,9 @@ If the window asks for WebView2, send the user to https://developer.microsoft.co
 ## Other commands
 
 - Close a running copy: `AiDeck.exe --quit`
+- Update: run the installer again, or let the person click ☰ > Check for updates. `/S /RESTART` updates silently and reopens AiDeck
 - Uninstall, keeping the user's data: `Uninstall.exe /S` in the install folder
 
 ## Build from source
 
-.NET SDK 8 or later: `dotnet build -c Release` (output in `build/`). Installer: `makensis installer.nsi` with NSIS 3, run after the build and with an existing `dist/` folder. User-facing text lives in `src/Lang.cs` in five languages; keep them in step.
+.NET SDK 8 or later: `dotnet build -c Release` (output in `build/`). Installer: `makensis installer.nsi` with NSIS 3, run after the build and with an existing `dist/` folder. Before a release, change the version in `src/Program.cs`, `AiDeck.csproj` and `installer.nsi`; the app finds updates through the release tag `vX.Y.Z` and needs `AiDeck-Setup.exe` and `SHA256.txt` as assets. User-facing text lives in `src/Lang.cs` in five languages; keep them in step.
