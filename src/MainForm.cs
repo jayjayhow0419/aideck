@@ -80,7 +80,7 @@ namespace AiDeck
         // ---------- shared helpers ----------
         public void Later(Action a) { if (!IsDisposed && IsHandleCreated) BeginInvoke(a); }
         public static void Open(string url) { try { using (Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })) { } } catch (System.ComponentModel.Win32Exception) { } }
-        public Task<CoreWebView2Environment> WebEnvironment() => env ?? (env = CoreWebView2Environment.CreateAsync(null, Path.Combine(Store.Dir, "WebView")));
+        public Task<CoreWebView2Environment> WebEnvironment() => env ?? (env = CoreWebView2Environment.CreateAsync(null, Path.Combine(Store.Dir, "WebView"), new CoreWebView2EnvironmentOptions("--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows")));
         public void ForgetEnvironment() { env = null; }
         public void Toast(string text, string arg, string button, Action act) => toast.Say(L.F(text, arg), button, act, button == "就是这页" ? 600000 : 7000);
         public void SaveSoon() { save.Stop(); save.Start(); }
@@ -225,26 +225,49 @@ Action<string> read = u => Later(() =>
             var appId = Native.ClassOf(h) == "ApplicationFrameWindow" ? "" : Native.AppId(pid);
             if (path == "") { toast.Say("这个窗口收不了，可能是以管理员身份运行的"); return; }
             // 同一个软件的格子空着（窗口关了或隐藏了）：放回那一格，不再多出一个
+            if (Native.ClassOf(h) == "CabinetWClass" && Path.GetFileName(path).Equals(Folders.Exe, StringComparison.OrdinalIgnoreCase)) { AdoptFolder(h, path); return; }
             var idle = tiles.OfType<AppTile>().FirstOrDefault(x => x.Plain && !x.OnScreen && x.Matches(h));
             if (idle != null) { idle.Detach(); idle.Attach(h); return; }
             var name = Path.GetFileNameWithoutExtension(path); 
             try { var d = FileVersionInfo.GetVersionInfo(path).FileDescription; if (!string.IsNullOrWhiteSpace(d) && d.Length < 40) name = d.Trim(); } catch (FileNotFoundException) { }
-            var item = new Item { Kind = "app", Name = name, Exe = path, AppId = appId, Cat = GuessCat(path) };
+            var item = Store.Recall(State, new Item { Kind = "app", Name = name, Exe = path, AppId = appId, Cat = GuessCat(path, name) }); name = item.Name;
             var t = (AppTile)AddItem(item); t.Attach(h);
             toast.Say(L.F("已收入「{0}」", name), "撤销", () => Release(t, false));
         }
+        /// <summary>A folder window: called after the folder, and opened there again next time.</summary>
+        void AdoptFolder(IntPtr h, string exe)
+        {
+            string name, place = Folders.Of(h, out name); var args = place == null ? "" : Folders.Args(place);
+            var idle = tiles.OfType<AppTile>().FirstOrDefault(x => Folders.Is(x.Item) && !x.Alive && args != "" && x.Item.Args == args); if (idle != null) { idle.Attach(h); return; }
+            var item = new Item { Kind = "app", Name = name != "" ? name : L.T("文件夹"), Exe = exe, Args = args, Cat = GuessCat(exe, "") }; if (args != "") item = Store.Recall(State, item);
+            var t = (AppTile)AddItem(item); t.Attach(h); toast.Say(L.F("已收入「{0}」", item.Name), "撤销", () => Release(t, false));
+        }
+        void AddFolder(string path)
+        {
+            var i = Store.Recall(State, new Item { Kind = "app", Name = Folders.Title(path), Exe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), Folders.Exe), Args = Folders.Args(path), Cat = GuessCat(Folders.Exe, "") });
+            ((AppTile)AddItem(i)).StartOrFind();
+        }
+        void AskFolder()
+        {
+            using (var d = new FolderBrowserDialog { Description = L.T("选一个文件夹放进来"), ShowNewFolderButton = false }) if (d.ShowDialog(this) == DialogResult.OK && Directory.Exists(d.SelectedPath)) AddFolder(d.SelectedPath);
+        }
         /// <summary>Another tile that already holds a window of the same program.</summary>
         public AppTile Twin(AppTile t) => tiles.OfType<AppTile>().FirstOrDefault(o => t.SameApp(o) && o.OnScreen);
-        public void Merge(AppTile t) { if (!tiles.Contains(t) || Twin(t) == null) return; var n = t.Item.Name; Remove(t); toast.Say(L.F("「{0}」的另一个窗口已经关了，空格子已合并", n)); }
+        public void Merge(AppTile t) { var o = Twin(t); if (!tiles.Contains(t) || o == null) return; var n = t.Item.Name; if (t.Item.QuotaSignedIn && !o.Item.QuotaSignedIn) { Store.TakeSignIn(o.Item, t.Item); if (t.Usage != null) o.Recall(t.Usage); } Remove(t); toast.Say(L.F("「{0}」的另一个窗口已经关了，空格子已合并", n)); }
         /// <summary>The only web tile of the same service, if there is exactly one: most likely the same account.</summary>
         public Tile SameAccount(Tile t) { var l = tiles.Where(o => o != t && o.Item.IsWeb && o.Provider != null && o.Provider == t.Provider).Take(2).ToList(); return l.Count == 1 ? l[0] : null; }
-        string GuessCat(string exe) { var n = Path.GetFileNameWithoutExtension(exe).ToLowerInvariant(); var id = CodeApps.Contains(n) ? "code" : "app"; return State.Cats.Any(c => c.Id == id) ? id : State.Cats[0].Id; }
+        string GuessCat(string exe, string name)
+        {
+            var n = Path.GetFileNameWithoutExtension(exe).ToLowerInvariant(); var id = CodeApps.Contains(n) ? "code" : Catalog.IsAi(n) || Catalog.IsAi(name) ? "app" : Store.OtherCat(State) ?? "app";
+            return State.Cats.Any(c => c.Id == id) ? id : State.Cats[0].Id;
+        }
 
         // ---------- adding and removing ----------
+        readonly Dictionary<string, Usage> lastUsage = new Dictionary<string, Usage>();
         Tile AddItem(Item i)
         {
             if (State.Cats.All(c => c.Id != i.Cat)) i.Cat = State.Cats[0].Id;
-            var t = Make(i); tiles.Add(t); SetBig(null); if (State.View != "all") State.View = i.Cat;
+            State.Programs.RemoveAll(p => p.Id == i.Id); var t = Make(i); Usage u; if (lastUsage.TryGetValue(i.Id, out u)) t.Recall(u); tiles.Add(t); SetBig(null); if (State.View != "all") State.View = i.Cat;
             SaveNow(); Relayout(); return t;
         }
         string FreshName(string n) { if (tiles.All(t => t.Item.Name != n)) return n; for (int i = 2; ; i++) if (tiles.All(t => t.Item.Name != n + " " + i)) return n + " " + i; }
@@ -284,13 +307,14 @@ Action<string> read = u => Later(() =>
         }
         void AddFound(Found f)
         {
-            var i = new Item { Kind = "app", Name = f.Name, Exe = f.Exe, AppId = f.AppId, Args = f.Args, Cat = GuessCat(f.Exe != "" ? f.Exe : f.Name) };
+            var i = Store.Recall(State, new Item { Kind = "app", Name = f.Name, Exe = f.Exe, AppId = f.AppId, Args = f.Args, Cat = GuessCat(f.Exe != "" ? f.Exe : f.Name, f.Name) });
             ((AppTile)AddItem(i)).StartOrFind();
         }
         void AddProgram(string path)
         {
             var target = path; if (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) target = ShortcutTarget(path) ?? path;
-            var i = new Item { Kind = "app", Exe = target, Name = FreshName(Path.GetFileNameWithoutExtension(path)), Cat = GuessCat(target), Dir = Path.GetDirectoryName(target) ?? "" };
+            if (Directory.Exists(target)) { AddFolder(target); return; }
+            var i = Store.Recall(State, new Item { Kind = "app", Exe = target, Name = FreshName(Path.GetFileNameWithoutExtension(path)), Cat = GuessCat(target, Path.GetFileNameWithoutExtension(path)), Dir = Path.GetDirectoryName(target) ?? "" });
             ((AppTile)AddItem(i)).StartOrFind();
         }
         static string ShortcutTarget(string lnk)
@@ -302,7 +326,8 @@ Action<string> read = u => Later(() =>
         void Release(Tile t, bool undo, Point? drop = null)
         {
             var i = t.Item; var h = (t as AppTile)?.Hwnd ?? IntPtr.Zero;
-            if (i.IsWeb) { State.Released.RemoveAll(r => r.Id == i.Id); State.Released.Add(i); }
+            if (i.IsWeb) { State.Released.RemoveAll(r => r.Id == i.Id); State.Released.Add(i); } else Store.Remember(State, i);
+            if (t.Usage != null && t.Usage.Error == "") lastUsage[i.Id] = t.Usage;
             (t as AppTile)?.Detach(drop);
             Remove(t); if (drop != null && h != IntPtr.Zero) Native.SetForegroundWindow(h);
             if (i.IsWeb) { Open(i.LastUrl != "" ? i.LastUrl : i.Url); toast.Say("已释放到浏览器，以后不会自动打开", "撤销", () => BringBack(i)); }
@@ -355,6 +380,7 @@ Action<string> read = u => Later(() =>
             if (d.GetDataPresent(DataFormats.FileDrop))
             {
                 var f = d.GetData(DataFormats.FileDrop) as string[]; if (f == null || f.Length != 1) return Tuple.Create<string, string>(null, null);
+                if (Directory.Exists(f[0])) return Tuple.Create<string, string>(null, f[0]);
                 var ext = Path.GetExtension(f[0]).ToLowerInvariant();
                 if (ext == ".exe" || ext == ".lnk") return Tuple.Create<string, string>(null, f[0]);
                 if (ext == ".url") try { var line = File.ReadAllLines(f[0]).FirstOrDefault(l => l.StartsWith("URL=", StringComparison.OrdinalIgnoreCase)); if (line != null) return Tuple.Create<string, string>(Store.CleanUrl(line.Substring(4)), null); } catch (IOException) { }
@@ -401,7 +427,8 @@ Action<string> read = u => Later(() =>
             x = ic.Right + S(7); int right = BtnBig(t).X - S(6);
             var u = t.Usage; int nameW = Wide(g, t.Item.Name, fBold); t.QuotaRect = Rectangle.Empty; List<List<Chip>> ways;
             Func<bool, string[], List<List<Chip>>> say = (accent, q) => q.Select(z => new List<Chip> { new Chip { Label = L.T(z), Accent = accent } }).ToList();
-            if (u != null && (u.Tightest != null || u.Extra != "" || u.Count != "")) ways = QuotaBar.Ways(u, DateTime.Now);
+            if (t.Asked) ways = say(false, new[] { "正在读额度…" });
+            else if (u != null && (u.Tightest != null || u.Extra != "" || u.Count != "")) ways = QuotaBar.Ways(u, DateTime.Now);
             else if (t.Provider == null) ways = new List<List<Chip>>();
             else if (!t.Readable) ways = t.Item.IsWeb ? say(false, new[] { "点这里设置额度", "设置额度" }) : say(false, new[] { "没有额度信息" });
             else if (t.NeedsSignIn || (u != null && u.Error == "login")) ways = say(true, new[] { "登录后显示额度", "登录看额度" });
@@ -540,6 +567,7 @@ Action<string> read = u => Later(() =>
             var apps = Catalog.Apps; var mine = Add(m.Items, apps == null ? "电脑上的 AI 软件（正在查找…）" : "电脑上的 AI 软件", null);
             if (apps != null) foreach (var a in apps.Where(a => !tiles.Any(t => !t.Item.IsWeb && (t.Item.Name == a.Name || (a.AppId != "" && t.Item.AppId == a.AppId) || (a.Exe != "" && string.Equals(Path.GetFileName(t.Item.Exe), Path.GetFileName(a.Exe), StringComparison.OrdinalIgnoreCase)))))) { var x = a; Add(mine.DropDownItems, x.Name, () => AddFound(x)); }
             mine.Enabled = mine.DropDownItems.Count > 0;
+            Add(m.Items, "文件夹…", AskFolder);
             var run = Add(m.Items, "正在运行的软件", null);
             foreach (var h in FreeWindows().Where(h => !Browsers.Is(Path.GetFileName(Native.ExePath(Native.Pid(h))))).Take(25)) { var x = h; var n = Native.Title(h); Add(run.DropDownItems, n.Length > 42 ? n.Substring(0, 42) + "…" : n, () => { if (Native.IsWindow(x)) Adopt(x); }); }
             run.Enabled = run.DropDownItems.Count > 0;

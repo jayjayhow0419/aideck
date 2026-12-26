@@ -16,6 +16,7 @@ namespace AiDeck
         public string Exe = "", Args = "", Dir = "", AppId = "";
         public bool KeepCaption;
         public bool QuotaSignedIn;              // the person signed in to see this program's allowance
+        public string QuotaId = "";             // whose sign-in is used for that, "" = its own
         public long LastHwnd, LastPid;         // window used last time, to find it again
         public int Zoom;                      // percent, 0 = follow the tile's width
         public bool IsWeb => Kind == "web";
@@ -30,7 +31,8 @@ namespace AiDeck
     {
         public List<Item> Items = new List<Item>();
         public List<Item> Released = new List<Item>();   // web accounts taken out; their login is kept for next time
-        public List<Category> Cats = new List<Category>();
+        public List<Item> Programs = new List<Item>();   // desktop programs taken out, so that they come back with their name and the sign-in for the allowance
+        public List<Category> Cats = new List<Category>(); public bool OtherAdded;   // "其他" is offered once; whoever deletes it is not given it again
         public Dictionary<string, double[]> Weights = new Dictionary<string, double[]>();
         public Dictionary<string, List<string>> Hides = new Dictionary<string, List<string>>();
         public List<Docked> Docks = new List<Docked>();
@@ -80,6 +82,7 @@ namespace AiDeck
         {
             s.Items = (s.Items ?? new List<Item>()).Where(i => i != null && !string.IsNullOrEmpty(i.Id)).ToList();
             s.Released = (s.Released ?? new List<Item>()).Where(i => i != null && !string.IsNullOrEmpty(i.Id)).ToList();
+            s.Programs = (s.Programs ?? new List<Item>()).Where(i => i != null && !string.IsNullOrEmpty(i.Id) && !i.IsWeb).ToList();
             s.Cats = s.Cats ?? new List<Category>();
             s.Weights = s.Weights ?? new Dictionary<string, double[]>();
             s.Hides = s.Hides ?? new Dictionary<string, List<string>>();
@@ -93,10 +96,38 @@ namespace AiDeck
                 s.Cats.Add(new Category { Id = "app", Name = "桌面软件", Color = "#3FB68B" });
                 s.Cats.Add(new Category { Id = "code", Name = "编程", Color = "#E59A4C" });
             }
+            if (!s.OtherAdded)
+            {
+                s.OtherAdded = true; if (s.Cats.All(c => c.Id != "other" && c.Name != "其他")) s.Cats.Add(new Category { Id = "other", Name = "其他", Color = "#8A93A6" });
+                foreach (var i in s.Items) if (Folders.Is(i) && i.Cat == "app") i.Cat = OtherCat(s);
+            }
             foreach (var i in s.Items) if (s.Cats.All(c => c.Id != i.Cat)) i.Cat = s.Cats[0].Id;
             if (s.View != "all" && s.Cats.All(c => c.Id != s.View)) s.View = "all";
             return s;
         }
+
+        /// <summary>The group for what is neither AI nor for programming, or null when it was deleted.</summary>
+        public static string OtherCat(State s) => (s.Cats.FirstOrDefault(c => c.Id == "other") ?? s.Cats.FirstOrDefault(c => c.Name == "其他"))?.Id;
+
+        /// <summary>The same program, started the same way. A console or browser window only counts with its own command.</summary>
+        public static bool SameProgram(Item a, Item b)
+        {
+            if (a.IsWeb || b.IsWeb || a.Args != b.Args) return false; if (a.AppId != "" && a.AppId == b.AppId) return true;
+            string x = Path.GetFileName(a.Exe), y = Path.GetFileName(b.Exe); return x != "" && string.Equals(x, y, StringComparison.OrdinalIgnoreCase) && (a.Args != "" || !AppTile.IsConsole(a.Exe));
+        }
+        /// <summary>Remembers a program that is taken out: the last one of a kind wins, unless only the older one is signed in.</summary>
+        public static void Remember(State s, Item i)
+        {
+            if (i.IsWeb) return; var old = s.Programs.FirstOrDefault(p => p.Id != i.Id && SameProgram(p, i)); if (old != null && old.QuotaSignedIn && !i.QuotaSignedIn) TakeSignIn(i, old);
+            s.Programs.RemoveAll(p => p.Id == i.Id || SameProgram(p, i)); s.Programs.Add(i); if (s.Programs.Count > 60) s.Programs.RemoveAt(0);
+        }
+        /// <summary>The remembered entry for a program that is added again, with its present location, or the new one.</summary>
+        public static Item Recall(State s, Item i)
+        {
+            var old = s.Programs.LastOrDefault(p => SameProgram(p, i)); if (old == null) return i; s.Programs.Remove(old);
+            if (i.Exe != "") old.Exe = i.Exe; if (i.AppId != "") old.AppId = i.AppId; if (i.Dir != "") old.Dir = i.Dir; return old;
+        }
+        public static void TakeSignIn(Item to, Item from) { to.QuotaId = from.QuotaId != "" ? from.QuotaId : from.Id; to.QuotaSignedIn = true; }
 
         public static void Save(State s)
         {

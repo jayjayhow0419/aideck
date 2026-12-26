@@ -23,7 +23,7 @@ namespace AiDeck
             new Provider("Claude", "https://claude.ai/new#settings/usage", "claude", "claude.ai"),
             new Provider("ChatGPT", "https://chatgpt.com/settings/usage?tab=overview", "chatgpt|codex", "chatgpt.com"),
             new Provider("Gemini", "https://gemini.google.com/usage", "gemini", "gemini.google.com"),
-            new Provider("Antigravity", "https://antigravity.google.com/remote?settingsOpen=true&settingsScreen=Models", "antigravity", "antigravity.google.com"),
+            new Provider("Antigravity", "https://antigravity.google.com/remote?settingsOpen=true&settingsScreen=Usage", "antigravity", "antigravity.google.com"),
             new Provider("Grok", "https://grok.com/dashboard", "grok", "grok.com"),
             new Provider("Perplexity", "https://www.perplexity.ai/settings/account", "perplexity|comet", "perplexity.ai"),
             new Provider("Cursor", "https://cursor.com/dashboard?tab=usage", "cursor", "cursor.com"),
@@ -39,7 +39,7 @@ namespace AiDeck
         public static Provider Of(Item i)
         {
             if (i.IsWeb) { var h = Store.Host(i.Url); var k = All.FirstOrDefault(p => p.hosts.Any(x => h == x || h.EndsWith("." + x))); if (k != null || h == "") return k; if (!others.TryGetValue(h, out k)) others[h] = k = new Provider(h, "", "(?!)", h); return k; }
-            var n = Path.GetFileNameWithoutExtension(i.Exe); if (i.Args.Contains("claude") && AppTile.IsConsole(i.Exe)) n = "claude";
+            if (Folders.Is(i)) return null; var n = Path.GetFileNameWithoutExtension(i.Exe); if (i.Args.Contains("claude") && AppTile.IsConsole(i.Exe)) n = "claude";
             return All.FirstOrDefault(p => p.app.IsMatch(n)) ?? All.FirstOrDefault(p => p.app.IsMatch(i.Name.Trim()));
         }
     }
@@ -58,7 +58,7 @@ namespace AiDeck
             try
             {
                 var env = await main.WebEnvironment(); var opt = env.CreateCoreWebView2ControllerOptions(); opt.ProfileName = profile;
-                v = new WebView2 { Bounds = new Rectangle(-6000, 0, 1180, 900), TabStop = false }; main.Canvas.Controls.Add(v);
+                v = new WebView2 { Bounds = new Rectangle(-9000, 0, (int)(1280 * main.Scale), (int)(900 * main.Scale)), TabStop = false }; main.Canvas.Controls.Add(v);
                 await v.EnsureCoreWebView2Async(env, opt); var c = v.CoreWebView2; c.IsMuted = true;
                 c.NewWindowRequested += (s, e) => e.Handled = true; c.DownloadStarting += (s, e) => e.Cancel = true; c.PermissionRequested += (s, e) => e.State = CoreWebView2PermissionState.Deny;
                 var last = new Usage { Error = "none" };

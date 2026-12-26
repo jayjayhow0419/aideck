@@ -33,12 +33,25 @@ namespace AiDeck
             if (u.Extra != "") extra.Add(new Chip { Label = L.T("额外"), Value = u.Extra });
             Func<Window, int, bool, Chip> one = (w, time, small) => new Chip { Label = L.T(small ? Short(w.Name) : w.Name == "5 小时" ? "5小时" : w.Name), Value = Usage.Pct(w.Left), Left = w.Left,
                 Tail = time == 0 || w.Resets == null ? "" : time == 2 ? L.F("{0} 重置", Usage.When(w.Resets.Value, now)) : w.Resets.Value.Date == now.Date ? w.Resets.Value.ToString("HH:mm") : Usage.When(w.Resets.Value, now) };
+            if (u.Windows.Select(w => w.Group).Distinct().Count() > 1) return Grouped(u, one);
             o.Add(all.Select(w => one(w, 2, false)).Concat(extra).ToList()); o.Add(all.Select(w => one(w, 1, false)).Concat(extra).ToList()); if (extra.Count > 0) o.Add(all.Select(w => one(w, 1, false)).ToList());
             if (all.Count > 1) o.Add(all.Select(w => one(w, w.Name == t.Name ? 1 : 0, false)).ToList());
             o.Add(all.Select(w => one(w, 0, false)).ToList()); o.Add(all.Select(w => one(w, 0, true)).ToList());
             if (all.Count > 1) o.Add(all.Select(w => new Chip { Value = Usage.Pct(w.Left), Left = w.Left }).ToList());
             if (all.Count > 1) { o.Add(new List<Chip> { one(t, 0, false) }); o.Add(new List<Chip> { one(t, 0, true) }); }
             o.Add(new List<Chip> { new Chip { Value = Usage.Pct(t.Left), Left = t.Left } }); return o;
+        }
+
+        /// <summary>The same for a service that counts some models apart: every limit, or else the tighter one of each group.</summary>
+        static List<List<Chip>> Grouped(Usage u, Func<Window, int, bool, Chip> one)
+        {
+            var groups = u.Windows.GroupBy(w => w.Group).Take(3).Select(g => g.GroupBy(w => w.Name).Select(n => n.OrderBy(w => w.Left).First()).OrderBy(Rank).ToList()).ToList();
+            var tight = groups.Select(g => g.OrderBy(w => w.Left).First()).ToList(); var t = u.Tightest;
+            Func<Window, int, bool, bool, Chip> named = (w, time, small, name) => { var c = one(w, time, small); c.Label = ((name ? w.Group : "") + " " + c.Label).Trim(); return c; };
+            Func<int, List<Chip>> full = time => groups.SelectMany(g => g.Select((w, i) => named(w, time, false, i == 0))).ToList();
+            Func<Window, Chip> bare = w => new Chip { Label = w.Group, Value = Usage.Pct(w.Left), Left = w.Left };
+            return new List<List<Chip>> { full(2), full(1), full(0), tight.Select(w => named(w, 1, true, true)).ToList(), tight.Select(w => named(w, 0, true, true)).ToList(), tight.Select(bare).ToList(),
+                new List<Chip> { named(t, 0, true, true) }, new List<Chip> { bare(t) }, new List<Chip> { new Chip { Value = Usage.Pct(t.Left), Left = t.Left } } };
         }
 
         static int Wide(Graphics g, string s, Font f) => s == "" ? 0 : TextRenderer.MeasureText(g, s, f, new Size(int.MaxValue, int.MaxValue), Flat).Width;

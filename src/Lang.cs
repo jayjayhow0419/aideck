@@ -70,6 +70,8 @@ namespace AiDeck
 登录看额度|Sign in|登入看額度|ログイン|로그인
 正在读额度…|Reading limit…|正在讀額度…|残量を確認中…|한도 확인 중…
 额度读不到，点击重试|Limit unavailable, click to retry|額度讀不到，點擊重試|残量を取得できません。クリックで再試行|한도를 읽을 수 없음, 클릭하여 재시도
+还是没读到「{0}」的额度。可以打开它的额度页看看|Still no limit for ""{0}"". You can open its usage page to check|還是沒讀到「{0}」的額度。可以打開它的額度頁看看|「{0}」の残量をまだ取得できません。使用量ページを開いて確認できます|""{0}""의 한도를 아직 읽지 못했습니다. 사용량 페이지를 열어 확인할 수 있습니다
+打开额度页|Open usage page|打開額度頁|使用量ページを開く|사용량 페이지 열기
 额度读不到|Unavailable|額度讀不到|取得不可|읽을 수 없음
 点这里设置额度|Set up limit|點這裡設定額度|残量表示を設定|한도 설정하기
 设置额度|Set up|設定額度|設定|설정
@@ -126,6 +128,11 @@ namespace AiDeck
 网址…|Web address…|網址…|URL…|주소…
 网页 AI|Web AI|網頁 AI|ウェブ AI|웹 AI
 桌面软件|Desktop apps|桌面軟體|デスクトップ|데스크톱 앱
+其他|Other|其他|その他|기타
+文件夹|Folder|資料夾|フォルダー|폴더
+文件夹…|Folder…|資料夾…|フォルダー…|폴더…
+选一个文件夹放进来|Choose a folder to add|選一個資料夾放進來|追加するフォルダーを選択|추가할 폴더를 선택하세요
+找不到这个文件夹，可能已删除或搬走|This folder can't be found. It may have been deleted or moved|找不到這個資料夾，可能已刪除或搬走|フォルダーが見つかりません。削除または移動された可能性があります|폴더를 찾을 수 없습니다. 삭제되었거나 이동했을 수 있습니다
 编程|Coding|程式開發|開発|코딩
 全部|All|全部|すべて|전체
 电脑上的 AI 软件（正在查找…）|AI apps on this PC (searching…)|電腦上的 AI 軟體（正在尋找…）|この PC の AI アプリ（検索中…）|이 PC의 AI 앱 (찾는 중…)

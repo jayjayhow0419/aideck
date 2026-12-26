@@ -19,14 +19,18 @@ namespace AiDeck
         public Usage Usage; public Rectangle QuotaRect; public readonly Provider Provider; protected DateTime nextUsage = DateTime.Now.AddSeconds(12); protected int fails; bool reading;
         protected Tile(Item i, MainForm m) { Item = i; Main = m; Provider = Provider.Of(i); }
         /// <summary>The sign-in that the allowance is read with: a web tile's own, or a separate one for a desktop program.</summary>
-        protected string QuotaProfile => (Item.IsWeb ? "p" : "q") + Item.Id;
+        protected string QuotaProfile => Item.IsWeb ? "p" + Item.Id : "q" + (Item.QuotaId != "" ? Item.QuotaId : Item.Id);
         public Route Route { get { Route x; return Provider != null && Main.State.Routes.TryGetValue(Provider.Key, out x) ? x : null; } }
         /// <summary>There is a page that can be read for this service.</summary>
         public bool Readable => Provider != null && (Provider.Page != "" || Route != null);
         protected DateTime Next(bool ok) { int m = Main.State.QuotaMinutes; return m == 0 ? DateTime.MaxValue : DateTime.Now.AddMinutes(ok ? m : Math.Min(120, Math.Max(m, 5) * Math.Pow(2, Math.Min(fails, 5) - 1))); }
         public void IntervalChanged() { if (Usage != null && Usage.Error == "") nextUsage = Main.State.QuotaMinutes == 0 ? DateTime.MaxValue : Usage.Read.AddMinutes(Main.State.QuotaMinutes); else if (Main.State.QuotaMinutes > 0 && nextUsage == DateTime.MaxValue) nextUsage = DateTime.Now; }
+        /// <summary>Shows what was read before the tile was taken out, until it is time to read again.</summary>
+        public void Recall(Usage u) { Usage = u; IntervalChanged(); }
         public bool NeedsSignIn => !Item.IsWeb && !Item.QuotaSignedIn && Readable && (Usage == null || Usage.Windows.Count == 0);
-        public virtual void ReadUsageNow() { nextUsage = DateTime.MinValue; fails = 0; ReadPage(); }
+        public virtual void ReadUsageNow() { nextUsage = DateTime.MinValue; fails = 0; ReadPage(); Asked = reading; }
+        /// <summary>The person clicked and the answer is not there yet.</summary>
+        public bool Asked;
         public void QuotaClick() { if (NeedsSignIn || (Usage != null && Usage.Error == "login" && !Item.IsWeb)) QuotaReader.SignInWindow(Main, QuotaProfile, Provider, Item.Name, () => { Item.QuotaSignedIn = true; Main.SaveSoon(); Usage = null; ReadUsageNow(); Main.Repaint(this); }); else { ReadUsageNow(); Main.Repaint(this); } }
         protected async void ReadPage()
         {
@@ -41,9 +45,9 @@ namespace AiDeck
                 var u = await QuotaReader.Read(Main, QuotaProfile, Provider);
                 if (u.Error == "") { Usage = u; fails = 0; } else { fails++; if (Usage == null || Usage.Error != "" || Usage.Read < DateTime.Now.AddHours(-3)) Usage = u; Program.Note(Provider.Key + " 额度: " + u.Error); }
                 nextUsage = Next(u.Error == "");
-                Main.Repaint(this);
+                if (Asked && u.Error != "" && u.Error != "login" && !Item.IsWeb) Main.Toast("还是没读到「{0}」的额度。可以打开它的额度页看看", Item.Name, "打开额度页", () => QuotaReader.SignInWindow(Main, QuotaProfile, Provider, Item.Name, () => { ReadUsageNow(); Main.Repaint(this); }));
             }
-            finally { reading = false; }
+            finally { reading = Asked = false; Main.Repaint(this); }
         }
         /// <summary>Puts the content at Body, or hides it.</summary>
         public abstract void Place(bool visible);
@@ -56,8 +60,7 @@ namespace AiDeck
 
     class WebTile : Tile
     {
-        WebView2 view; bool starting, disposed; string scriptId; int usageFails; DateTime hiddenAt = DateTime.MaxValue;
-        readonly string token = Guid.NewGuid().ToString("N");
+        WebView2 view; bool starting, disposed; string scriptId; int usageFails; readonly string token = Guid.NewGuid().ToString("N");
         public string ProfileName => "p" + Item.Id;
         public bool IsMuse => Provider != null && Provider.Muse;
         public WebTile(Item i, MainForm m) : base(i, m) { }
@@ -71,13 +74,10 @@ namespace AiDeck
             {
                 if (view.Bounds != Body) view.Bounds = Body;
                 ApplyZoom();
-                if (!view.Visible && Status == "") { view.Visible = true; if (low) { low = false; Memory(CoreWebView2MemoryUsageTargetLevel.Normal); } }
-                hiddenAt = DateTime.MaxValue;
+                if (!view.Visible && Status == "") view.Visible = true;
             }
-            else if (view.Visible) { view.Visible = false; hiddenAt = DateTime.Now; }
+            else if (view.Visible) view.Visible = false;
         }
-        bool low;
-        void Memory(CoreWebView2MemoryUsageTargetLevel l) { try { if (Core != null) Core.MemoryUsageTargetLevel = l; } catch (Exception e) when (e is InvalidOperationException || e is System.Runtime.InteropServices.COMException || e is NotImplementedException) { } }
 
         async void Start()
         {
@@ -172,7 +172,7 @@ namespace AiDeck
         // ---------- 学习去额度页的路线 ----------
         Route teach; HashSet<string> before;
         void RunLearn(bool on) { try { var _ = Core?.ExecuteScriptAsync("window.__aideck&&window.__aideck.learn(" + (on ? "true" : "false") + ")"); } catch (Exception e) when (e is InvalidOperationException || e is System.Runtime.InteropServices.COMException) { } }
-        static string Mark(Window w) => w.Name + "|" + w.Left + "|" + w.Resets;
+        static string Mark(Window w) => w.Group + w.Name + "|" + w.Left + "|" + w.Resets;
         async Task<Usage> UsageHere() { try { return UsageText.Parse(Store.FromJsonString(await Core.ExecuteScriptAsync(QuotaReader.TextOf)), DateTime.Now); } catch (Exception e) when (e is InvalidOperationException || e is NullReferenceException || e is System.Runtime.InteropServices.COMException) { return new Usage { Error = "open" }; } }
         public async void Teach()
         {
@@ -256,11 +256,8 @@ namespace AiDeck
             {
                 if (IsMuse && Status == "" && DateTime.Now >= nextUsage && Main.UsageStart())
                 {
-                    if (c.IsSuspended) { c.Resume(); hiddenAt = DateTime.Now; }      // 休眠的网页叫醒一下，读完再睡
                     nextUsage = DateTime.Now.AddMinutes(20); await c.ExecuteScriptAsync(PageScript.MuseUsage.Replace("__ID__", Main.State.MuseAction)); }
-                // 切到别的分类 2 分钟后让网页休眠，省内存
-                if (!Shown && hiddenAt != DateTime.MaxValue && (DateTime.Now - hiddenAt).TotalMinutes > 2 && !c.IsDocumentPlayingAudio)
-                { hiddenAt = DateTime.MaxValue; low = true; Memory(CoreWebView2MemoryUsageTargetLevel.Low); await c.TrySuspendAsync(); }
+                // 看不见的网页不休眠：一休眠，和网站的连接会断，AI 的回复就收不到了
             }
             catch (Exception e) when (e is InvalidOperationException || e is System.Runtime.InteropServices.COMException || e is ObjectDisposedException) { }
         }
@@ -299,10 +296,22 @@ namespace AiDeck
             if (Native.IsZoomed(h) || Native.IsIconic(h)) Native.ShowWindowAsync(h, Native.SW_SHOWNOACTIVATE);
             if (!Item.KeepCaption && Native.HasSystemCaption(h, (int)(20 * Main.Scale))) Native.StripCaption(h);
             if (Icon == null) LoadIcon(saved.Pid);
+            folderTitle = null; folderTries = 0; FollowFolder();
             Native.TaskbarButton(h, false);
             Say("", "");
             Main.Relayout();
         }
+        string folderTitle;
+        /// <summary>Keeps up with the folder that the window shows, so that the same one opens next time. A name given by the person stays.</summary>
+        void FollowFolder()
+        {
+            if (!Folders.Is(Item) || !Alive) return; var title = Native.Title(Hwnd); if (title == folderTitle) return;
+            string name, place = Folders.Of(Hwnd, out name); if (place == null && ++folderTries < 6) return;     // the Explorer may be busy: ask again
+            folderTitle = title; folderTries = 0; if (place == null || Item.Args == Folders.Args(place)) return;
+            if (name != "" && (Item.Args == "" || Item.Name == Folders.Title(Folders.Place(Item.Args)) || Item.Name == folderName)) Item.Name = name;
+            folderName = name; Item.Args = Folders.Args(place); Main.SaveSoon(); Main.Repaint(this);
+        }
+        string folderName; int folderTries;
         void LoadIcon(long pid)
         {
             try { var p = Native.ExePath((uint)pid); if (p != "") using (var i = System.Drawing.Icon.ExtractAssociatedIcon(p)) Icon = i?.ToBitmap(); }
@@ -342,7 +351,16 @@ namespace AiDeck
                 if (h != IntPtr.Zero) { Attach(h); return; }
                 if (Main.Twin(this) != null) { Main.Later(() => Main.Merge(this)); return; }   // 同一个软件的窗口已经在里面了
             }
+            if (Folders.Is(Item) && Item.Args != "")
+            {
+                if (Folders.Missing(Item.Args)) { Say("找不到这个文件夹，可能已删除或搬走", "重试"); return; }
+                var w = Main.FreeWindows().FirstOrDefault(ShowsFolder); if (w != IntPtr.Zero) { Attach(w); return; }
+            }
             Launch();
+        }
+        bool ShowsFolder(IntPtr h)
+        {
+            if (Native.ClassOf(h) != "CabinetWClass") return false; string name, place = Folders.Of(h, out name); return place != null && Folders.Same(place, Folders.Place(Item.Args));
         }
         /// <summary>An ordinary program that is started without a command of its own.</summary>
         public bool Plain => Item.Args == "" && !IsConsole(Item.Exe);
@@ -380,6 +398,7 @@ namespace AiDeck
                 if (waitUntil == DateTime.MinValue) return;
                 if (DateTime.Now > waitUntil) { waitUntil = DateTime.MinValue; if (samePid != 0) { samePid = 0; Say("已关闭", "打开"); return; } Say("没等到它的窗口。你也可以把窗口直接拖进来", "重试"); return; }
                 var h = Main.FreeWindows().OrderByDescending(Area).FirstOrDefault(w => { var r = Native.Rect(w); if (r.Width < 240 || r.Height < 160) return false;
+                    if (Folders.Is(Item) && Item.Args != "") return !before.Contains(w) && ShowsFolder(w);
                     if (samePid != 0) return Native.Pid(w) == samePid && !before.Contains(w);
                     if (Item.Exe == "" && !before.Contains(w)) return true;       // 第一次打开：认它新开的窗口
                     if (launched != 0 && !before.Contains(w) && Native.IsDescendant(Native.Pid(w), launched)) return true;
@@ -391,13 +410,13 @@ namespace AiDeck
             if (!Native.IsWindow(Hwnd))
             {
                 uint pid = saved != null ? (uint)saved.Pid : 0; Main.State.Docks.Remove(saved); saved = null; Hwnd = IntPtr.Zero;
-                if (DateTime.Now < waitUntil) { candidate = IntPtr.Zero; Say("正在打开…", ""); } else if (pid != 0 && Native.ExePath(pid) != "")
+                if (DateTime.Now < waitUntil) { candidate = IntPtr.Zero; Say("正在打开…", ""); } else if (pid != 0 && !Folders.Is(Item) && Native.ExePath(pid) != "")
                 { // 很多软件登录后会关掉登录窗、换一个主窗口：等 6 秒，把新窗口接上
                     samePid = pid; before = Main.OlderWindows(); candidate = IntPtr.Zero; seen = 0; waitUntil = DateTime.Now.AddSeconds(6); Say("正在切换窗口…", ""); }
                 else { waitUntil = DateTime.MinValue; Say("已关闭", "打开"); }
                 return;
             }
-            if (Main.MovingWindow == Hwnd) return;
+            if (Main.MovingWindow == Hwnd) return; FollowFolder();
             // 按了软件自己的“最大化”：当作在 AiDeck 里放大 / 缩回
             if (Shown && Native.IsZoomed(Hwnd) && !Native.IsIconic(Hwnd) && (DateTime.Now - attachedAt).TotalSeconds > 3)
             { Native.ShowWindowAsync(Hwnd, Native.SW_SHOWNOACTIVATE); Main.ToggleBig(this); return; }

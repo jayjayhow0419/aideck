@@ -6,7 +6,8 @@ using System.Text.RegularExpressions;
 
 namespace AiDeck
 {
-    class Window { public string Name = ""; public double Left; public DateTime? Resets; }
+    class Window { public string Name = "", Group = "";   // Group = the models it is for, when a service counts them apart
+         public double Left; public DateTime? Resets; }
 
     /// <summary>What is left of one account's allowance. All times are in this computer's time zone.</summary>
     class Usage
@@ -51,7 +52,7 @@ namespace AiDeck
             get
             {
                 var s = Plan;
-                foreach (var w in Windows) s += (s == "" ? "" : "\n") + L.F("{0}：剩余 {1}", L.T(w.Name == "" ? "额度" : w.Name), Pct(w.Left)) + (w.Resets != null ? " · " + L.F("{0} 重置", When(w.Resets.Value, DateTime.Now)) : "");
+                foreach (var w in Windows) s += (s == "" ? "" : "\n") + L.F("{0}：剩余 {1}", (w.Group == "" ? "" : w.Group + " · ") + L.T(w.Name == "" ? "额度" : w.Name), Pct(w.Left)) + (w.Resets != null ? " · " + L.F("{0} 重置", When(w.Resets.Value, DateTime.Now)) : "");
                 if (Count != "" && Windows.Count == 0) s += L.F("剩 {0}", Count);
                 if (Extra != "") s += "\n" + L.F("额外 token 剩余 {0}", Extra);
                 return s + "\n" + L.F("本地时间，读取于 {0}", Read.ToString("HH:mm"));
@@ -80,17 +81,20 @@ namespace AiDeck
                     if (LeftWord.IsMatch(L[j])) left = true; else if (UsedWord.IsMatch(L[j])) left = false; if (left != null) break;
                 }
                 DateTime? at = null; int from = -1;
-                foreach (var k in new[] { 0, -1, 1, -2, 2 })
+                foreach (var k in new[] { 0, -1, 1, -2, -3, -4, -5, 2 })     // Claude puts up to two lines between the time and the percentage
                 {
                     int j = i + k; if (j < 0 || j >= L.Count || used.Contains(j) || L[j].Length > 90) continue;
                     if (k != 0 && hits.Any(h => h != i && (k > 0 ? h > i && h <= j : h < i && h >= j))) continue;
+                    if (k == 2 && Name(L[i + 1]) != "" && Name(L[j]) == "") continue;       // the next limit starts there
+                    if (k < -2 && (L[j].Length > 40 || !Regex.IsMatch(L[j], @"\d"))) continue;
                     at = Reset(L[j], now); if (at != null) { from = j; break; }
                 }
                 if (from >= 0) used.Add(from);
-                var name = ""; for (int j = i; j >= Math.Max(0, i - 4) && name == ""; j--) { if (j != i && hits.Contains(j)) break; name = Name(L[j]); }
+                var name = ""; for (int j = i; j >= Math.Max(0, i - 6) && name == ""; j--) { if (j != i && hits.Contains(j)) break; name = Name(L[j]); }
                 if (name == "" && at == null) continue;
-                if (u.Windows.Any(w => w.Name == name && w.Resets == at)) continue;
-                u.Windows.Add(new Window { Name = name, Left = left == true ? p : 100 - p, Resets = at });
+                var group = ""; for (int j = i - 1; j >= 0 && group == ""; j--) group = Group(L[j]);
+                if (u.Windows.Any(w => w.Name == name && w.Group == group && w.Resets == at)) continue;
+                u.Windows.Add(new Window { Name = name, Group = group, Left = left == true ? p : 100 - p, Resets = at });
                 if (u.Windows.Count >= 8) break;
             }
             // "已用 300 / 2100 额度" 这样的写法
@@ -112,11 +116,17 @@ namespace AiDeck
             if (u.Windows.Count == 0 && u.Count == "") u.Error = "none"; return u;
         }
 
+        /// <summary>"Claude and GPT models" → "Claude/GPT": the heading of limits that only count for some models.</summary>
+        static string Group(string s)
+        {
+            var m = Regex.Match(s, @"^((?:Gemini|Claude|GPT|OpenAI|Google|Anthropic)(?:\s*(?:,|&|/|and|和|与|、)\s*(?:Gemini|Claude|GPT|OpenAI|Google|Anthropic))*)\s*(?:models|模型)$", I);
+            return m.Success ? Regex.Replace(m.Groups[1].Value, @"\s*(?:,|&|/|\band\b|和|与|、)\s*", "/", I) : "";
+        }
         static string Name(string s)
         {
             if (s.Length > 40 || ResetWord.IsMatch(s) && !Regex.IsMatch(s, "limit|限额|上限", I)) return "";
-            if (Regex.IsMatch(s, @"5\s*(小时|小時|-?\s*hour|h\b)|five[- ]hour|session|工作阶段|工作階段|当前会话|目前会话|当前用量|目前用量|current usage", I)) return "5 小时";
-            if (Regex.IsMatch(s, @"week|每周|每週|本周|本週|(近\s*)?7\s*天|周额度|all models|所有模型", I)) return "每周";
+            if (Regex.IsMatch(s, @"(?<![\d.])5\s*(小时|小時|-?\s*hour|hrs?\b|h\b)|five[- ]hour|session|工作阶段|工作階段|当前会话|目前会话|当前用量|目前用量|current usage", I)) return "5 小时";
+            if (Regex.IsMatch(s, @"week|每周|每週|本周|本週|\bday \d of 7\b|(近\s*)?7\s*天|周额度|all models|所有模型", I)) return "每周";
             if (Regex.IsMatch(s, @"month|每月|本月|当月|月度", I)) return "每月";
             if (Regex.IsMatch(s, @"daily|\bday\b|每日|每天|今日", I)) return "每日";
             return Regex.IsMatch(s, @"limit|usage|用量|限额|限額|额度|額度", I) && !Pct.IsMatch(s) && s.Length <= 14 ? s : "";
@@ -127,7 +137,7 @@ namespace AiDeck
         /// <summary>When a line such as "重置时间：12月27日14:59", "Resets in 3 hr 12 min" or "Resets Mon 9:00 AM" falls due.</summary>
         public static DateTime? Reset(string s, DateTime now)
         {
-            if (!ResetWord.IsMatch(s)) return null;
+            if (!ResetWord.IsMatch(s) || Regex.IsMatch(s, @"重置前|重設前|\bbefore\b", I)) return null;   // a forecast, not a time
             var t = Regex.Match(s, @"(上午|下午|晚上|凌晨|中午|早上)?\s*(\d{1,2})[:：](\d{2})(?:[:：]\d{2})?\s*(am|pm|a\.m\.|p\.m\.)?", I);
             if (!t.Success) t = Regex.Match(s, @"(上午|下午|晚上|凌晨|中午|早上)?\b(\d{1,2})()\s*(am|pm|点)", I);
             if (!Regex.IsMatch(s, @"[:：]\d{2}"))

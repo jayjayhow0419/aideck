@@ -66,6 +66,7 @@ It also has gaps: Windows only, no prompt broadcasting, and it's a young project
 - **Comes back by itself** with the same windows and layout
 - **Clean taskbar**: docked desktop apps no longer take up taskbar space
 - **Release** by dragging a title bar out, or right-click → Release. It won't reopen by itself
+- **Folders too**: drag in a folder window or the folder itself, or use ＋ → Folder. The same folder opens next time. Folders go to the "Other" group
 - **Separate login per web window**, kept until the site expires it
 - **Quota as coloured bars** on each window: the longer the bar, the more is left. Green is plenty, amber is 40% or less, red is 15% or less. Refreshed every 5 minutes by default (change it in ☰)
 - **Two limits, two bars**, for example 5 hours and weekly. Narrow windows shorten them; hover to see everything and the reset times
