@@ -16,6 +16,8 @@ namespace AiDeck
         public readonly Item Item; protected readonly MainForm Main;
         public Rectangle Bounds, Body; public bool Shown;
         public Image Icon; public string Status = "", Action = "";
+        public virtual bool InUse => false;   // the keyboard goes to this one
+        public bool Fresh;      // a message came that nobody has looked at yet
         public Usage Usage; public Rectangle QuotaRect; public readonly Provider Provider; protected DateTime nextUsage = DateTime.Now.AddSeconds(12); protected int fails; bool reading;
         protected Tile(Item i, MainForm m) { Item = i; Main = m; Provider = Provider.Of(i); }
         /// <summary>The sign-in that the allowance is read with: a web tile's own, or a separate one for a desktop program.</summary>
@@ -64,6 +66,7 @@ namespace AiDeck
         public string ProfileName => "p" + Item.Id;
         public bool IsMuse => Provider != null && Provider.Muse;
         public WebTile(Item i, MainForm m) : base(i, m) { }
+        public override bool InUse => view != null && !view.IsDisposed && view.ContainsFocus;
         CoreWebView2 Core => view == null || view.IsDisposed ? null : view.CoreWebView2;
 
         public override void Place(bool visible)
@@ -104,7 +107,12 @@ namespace AiDeck
                 c.SourceChanged += (s, e) => { var u = Store.Resumable(c.Source, Item.Url); if (u != "" && u != Item.LastUrl) { Item.LastUrl = u; Main.SaveSoon(); } };
                 c.NavigationCompleted += (s, e) => { if (teach != null) RunLearn(true); if (nextUsage < DateTime.Now.AddSeconds(8)) nextUsage = DateTime.Now.AddSeconds(8); };
                 c.ProcessFailed += (s, e) => Main.Later(() => Failed(e.ProcessFailedKind));
+                await c.AddScriptToExecuteOnDocumentCreatedAsync(PageScript.Drag.Replace("__T__", token));   // before Boot, which turns dropped addresses into windows
+                if (disposed) return;
+                c.DownloadStarting += Main.Download;
                 scriptId = await c.AddScriptToExecuteOnDocumentCreatedAsync(BootScript());
+                if (disposed) return;
+                await c.AddScriptToExecuteOnDocumentCreatedAsync(PageScript.Watch.Replace("__T__", token));
                 if (disposed) return;
                 c.Navigate(Item.LastUrl != "" ? Item.LastUrl : Item.Url);
                 Say("", "");
@@ -146,6 +154,12 @@ namespace AiDeck
             try { d = Store.FromJson(e.WebMessageAsJson); } catch (Exception x) when (x is ArgumentException || x is InvalidOperationException) { return; }
             object k, t, v;
             if (d == null || !d.TryGetValue("k", out k) || !token.Equals(k) || !d.TryGetValue("t", out t)) return;
+            if ("new".Equals(t)) { if (!Main.State.NoNewMark && Catalog.IsChat(e.Source)) Main.MarkNew(this, true); return; }
+            if ("seen".Equals(t)) { Main.MarkNew(this, false); return; }
+            if ("img".Equals(t)) { if (d.TryGetValue("src", out v) && v is string) Main.PictureStarts(this, (string)v); return; }
+            if ("imgend".Equals(t)) { Main.PictureEnds(this); return; }
+            if ("dropimg".Equals(t)) { object px, py; d.TryGetValue("x", out px); d.TryGetValue("y", out py); Main.PictureDropped(this, Number(px), Number(py)); return; }
+            if ("grab".Equals(t)) { d.TryGetValue("d", out v); grabbed?.TrySetResult(v as string ?? ""); return; }
             if ("usage".Equals(t))
             {
                 if (!IsMuse || !Store.Host(e.Source).EndsWith("muse.ai")) return;
@@ -165,6 +179,38 @@ namespace AiDeck
             }
             else if ("hide".Equals(t) && d.TryGetValue("sel", out v) && v is string && ((string)v).Length < 2000) Main.AddHide(Store.Host(e.Source), (string)v);
             else if ("drop".Equals(t) && d.TryGetValue("url", out v)) { var u = Store.CleanUrl(v as string); if (u != null) Main.Later(() => Main.AddUrlDropped(u)); }
+        }
+
+        static double Number(object o) => o is int ? (int)o : o is decimal ? (double)(decimal)o : o is double ? (double)o : 0;
+        TaskCompletionSource<string> grabbed;
+        /// <summary>The bytes of a picture that this page shows, or null: from the page's own cache, or else loaded by the page.</summary>
+        public async Task<byte[]> Picture(string src)
+        {
+            var c = Core; if (c == null) return null;
+            try
+            {
+                if (src.StartsWith("data:")) return FromData(src);
+                if (!src.StartsWith("blob:")) try
+                {
+                    await c.CallDevToolsProtocolMethodAsync("Page.enable", "{}"); var tree = Store.FromJson(await c.CallDevToolsProtocolMethodAsync("Page.getFrameTree", "{}"));
+                    var id = ((tree["frameTree"] as Dictionary<string, object>)["frame"] as Dictionary<string, object>)["id"] as string;
+                    var r = Store.FromJson(await c.CallDevToolsProtocolMethodAsync("Page.getResourceContent", Store.ToJson(new Dictionary<string, object> { { "frameId", id }, { "url", src } })));
+                    var s = r["content"] as string; if (!string.IsNullOrEmpty(s)) return true.Equals(r["base64Encoded"]) ? Convert.FromBase64String(s) : System.Text.Encoding.UTF8.GetBytes(s);
+                }
+                catch (Exception e) when (e is ArgumentException || e is InvalidOperationException || e is KeyNotFoundException || e is NullReferenceException || e is FormatException || e is System.Runtime.InteropServices.COMException) { }
+                var w = grabbed = new TaskCompletionSource<string>(); await c.ExecuteScriptAsync("window.__aidrag&&window.__aidrag.grab(" + Store.ToJson(src) + ")");
+                return await Task.WhenAny(w.Task, Task.Delay(12000)) == w.Task ? FromData(w.Task.Result) : null;
+            }
+            catch (Exception e) when (e is InvalidOperationException || e is System.Runtime.InteropServices.COMException) { return null; }
+        }
+        static byte[] FromData(string s) { int i = s.IndexOf(','); if (i < 0) return null; try { return s.Substring(0, i).EndsWith(";base64") ? Convert.FromBase64String(s.Substring(i + 1)) : System.Text.Encoding.UTF8.GetBytes(Uri.UnescapeDataString(s.Substring(i + 1))); } catch (FormatException) { return null; } }
+        public async void ExpectPicture(bool on) { try { if (Core != null) await Core.ExecuteScriptAsync("window.__aidrag&&(window.__aidrag.on=" + (on ? "true" : "false") + ")"); } catch (Exception e) when (e is InvalidOperationException || e is System.Runtime.InteropServices.COMException) { } }
+        /// <summary>Hands a file to the page as if it had been dropped there. False when the page does not take it.</summary>
+        public async Task<bool> Give(byte[] data, string name, string type, double x, double y)
+        {
+            if (Core == null || data.Length > 12000000) return false; Focus(); var at = System.Globalization.CultureInfo.InvariantCulture;
+            try { var r = await Core.ExecuteScriptAsync("window.__aidrag?window.__aidrag.give('" + Convert.ToBase64String(data) + "'," + Store.ToJson(name) + "," + Store.ToJson(type) + "," + x.ToString(at) + "," + y.ToString(at) + "):''"); return r != null && r != "null" && r.Length > 2; }
+            catch (Exception e) when (e is ArgumentException || e is InvalidOperationException || e is System.Runtime.InteropServices.COMException) { return false; }
         }
 
         public override void ReadUsageNow() { if (IsMuse) { nextUsage = DateTime.MinValue; Tick(); } else base.ReadUsageNow(); }
@@ -218,7 +264,7 @@ namespace AiDeck
                 await v.EnsureCoreWebView2Async(env, opt);
                 v.CoreWebView2.WindowCloseRequested += (a, b) => Main.Later(w.Close);
                 v.CoreWebView2.DocumentTitleChanged += (a, b) => w.Text = v.CoreWebView2.DocumentTitle + " — " + Store.Host(v.CoreWebView2.Source);
-                v.CoreWebView2.NewWindowRequested += OnNewWindow;
+                v.CoreWebView2.NewWindowRequested += OnNewWindow; v.CoreWebView2.DownloadStarting += Main.Download;
                 e.NewWindow = v.CoreWebView2;
             }
             catch (Exception) when (w.IsDisposed || v.IsDisposed || v.CoreWebView2 == null) { if (!w.IsDisposed) w.Close(); }
@@ -257,12 +303,27 @@ namespace AiDeck
                 if (IsMuse && Status == "" && DateTime.Now >= nextUsage && Main.UsageStart())
                 {
                     nextUsage = DateTime.Now.AddMinutes(20); await c.ExecuteScriptAsync(PageScript.MuseUsage.Replace("__ID__", Main.State.MuseAction)); }
+                if (busyTick || Status != "" || teach != null) return; busyTick = true;
+                try
+                {
+                    if (DateTime.Now >= reloadAt)
+                    {
+                        if (DateTime.Now > reloadUntil) reloadAt = DateTime.MaxValue;
+                        else if (await c.ExecuteScriptAsync("!window.__aiwatch||window.__aiwatch.free()") == "true") { reloadAt = DateTime.MaxValue; c.Reload(); }
+                        else reloadAt = DateTime.Now.AddSeconds(20);
+                    }
+                    else if (Main.State.Nudge && DateTime.Now >= nextNudge) { nextNudge = DateTime.Now.AddSeconds(60); await c.ExecuteScriptAsync("window.__aiwatch&&window.__aiwatch.nudge()"); }
+                }
+                finally { busyTick = false; }
                 // 看不见的网页不休眠：一休眠，和网站的连接会断，AI 的回复就收不到了
             }
             catch (Exception e) when (e is InvalidOperationException || e is System.Runtime.InteropServices.COMException || e is ObjectDisposedException) { }
         }
 
-        public void Reload() { if (Core != null) { if (Status != "") { Say("", ""); } Core.Reload(); Place(Shown); } else { Say("", ""); Place(Shown); } }
+        bool busyTick; DateTime reloadAt = DateTime.MaxValue, reloadUntil, nextNudge = DateTime.Now.AddSeconds(60);
+        /// <summary>The connection was gone: loads the page again as soon as nobody is using it.</summary>
+        public void ReloadWhenFree() { reloadAt = DateTime.Now.AddSeconds(10); reloadUntil = DateTime.Now.AddHours(1); }
+        public void Reload() { reloadAt = DateTime.MaxValue; if (Core != null) { if (Status != "") { Say("", ""); } Core.Reload(); Place(Shown); } else { Say("", ""); Place(Shown); } }
         public void Home() { if (Core != null) Core.Navigate(Item.Url); }
         public override void DoAction()
         {
@@ -279,6 +340,7 @@ namespace AiDeck
     {
         public IntPtr Hwnd; Docked saved; uint launched; HashSet<IntPtr> before; DateTime waitUntil = DateTime.MinValue; int seen; IntPtr candidate; Rectangle lastTarget, lastResult; Padding edge; bool edgeKnown; bool small; int corrections; Rectangle fastTarget; DateTime fastAt, attachedAt; public DateTime IdleSince = DateTime.MaxValue;
         public AppTile(Item i, MainForm m) : base(i, m) { }
+        public override bool InUse => Hwnd != IntPtr.Zero && Native.GetForegroundWindow() == Hwnd;
         public bool Alive => Hwnd != IntPtr.Zero && Native.IsWindow(Hwnd);
         static readonly HashSet<string> Consoles = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "cmd.exe", "powershell.exe", "pwsh.exe", "conhost.exe", "OpenConsole.exe", "WindowsTerminal.exe", "wt.exe", "wsl.exe", "explorer.exe" };
         public static bool IsConsole(string exe) => Consoles.Contains(Path.GetFileName(exe ?? ""));

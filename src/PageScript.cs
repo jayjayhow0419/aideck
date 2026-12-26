@@ -59,6 +59,55 @@ if(!el){ try{ const l=[...document.querySelectorAll(s)].filter(seen); if(l.lengt
 if(!el) return false; const o={bubbles:true,cancelable:true,view:window}; for(const n of ['pointerdown','mousedown','pointerup','mouseup']) el.dispatchEvent(new (n[0]==='p'?PointerEvent:MouseEvent)(n,o)); el.click(); return true; })()";
 
         // Reads the signed-in account's own allowance from muse.ai, the same data its Settings > Usage page shows.
+        /// <summary>Lets a picture be dragged from one web tile into another as a file.</summary>
+        public const string Drag = @"(()=>{ if(window.top!==window||window.__aidrag)return;
+const T='__T__', post=(o)=>window.chrome.webview.postMessage(Object.assign({k:T},o)); let mine=false;
+const pic=(e)=>{ const p=(e.composedPath&&e.composedPath()[0])||e.target; if(!p||p.nodeType!==1)return null; if(p.tagName==='IMG')return p; const l=p.querySelectorAll('img'); return l.length===1&&!(p.textContent||'').trim()?l[0]:null; };
+addEventListener('dragstart',(e)=>{ if(!e.isTrusted)return; const i=pic(e); if(!i)return; const src=i.currentSrc||i.src; if(!src)return; mine=true; post({t:'img',src}); },true);
+addEventListener('dragend',()=>{ if(mine){mine=false;post({t:'imgend'});} },true);
+const api=window.__aidrag={ on:false,
+  // 图片从别的格子拖过来：把它变成文件，交给网页自己的“拖文件进来”
+  give:(b64,name,type,x,y)=>{ const s=atob(b64),a=new Uint8Array(s.length); for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i); const f=new File([a],name,{type}); const fresh=()=>{const d=new DataTransfer();d.items.add(f);return d;}; const dt=fresh();
+    const el=document.elementFromPoint(x,y)||document.body; const ev=(n)=>{ const v=new DragEvent(n,{bubbles:true,cancelable:true,composed:true,dataTransfer:dt,clientX:x,clientY:y}); el.dispatchEvent(v); return v.defaultPrevented; };
+    ev('dragenter'); if(ev('dragover')){ ev('drop'); return 'drop'; } ev('dragleave');
+    const box=el.closest('textarea,[contenteditable=true]')||document.querySelector('[contenteditable=true],textarea'); if(box){ const v=new ClipboardEvent('paste',{bubbles:true,cancelable:true,composed:true,clipboardData:fresh()}); box.dispatchEvent(v); if(v.defaultPrevented)return 'paste'; }
+    const ins=[...document.querySelectorAll('input[type=file]')].filter(i=>!i.disabled&&(!i.accept||/image|\*\/|\.(png|jpe?g|webp|gif)/i.test(i.accept))); if(ins.length){ const i=ins[ins.length-1]; i.files=fresh().files; i.dispatchEvent(new Event('input',{bubbles:true})); i.dispatchEvent(new Event('change',{bubbles:true})); return 'input'; }
+    return ''; },
+  grab:(u)=>{ fetch(u).then(r=>r.ok?r.blob():Promise.reject()).then(b=>new Promise((k,j)=>{const r=new FileReader();r.onload=()=>k(r.result);r.onerror=j;r.readAsDataURL(b);})).then(d=>post({t:'grab',d})).catch(()=>post({t:'grab',d:''})); } };
+const take=(e)=>api.on&&!mine&&e.isTrusted&&e.dataTransfer, eat=(e)=>{e.preventDefault();e.stopImmediatePropagation();};
+for(const n of ['dragenter','dragover','dragleave']) addEventListener(n,(e)=>{ if(take(e)){ eat(e); if(n!=='dragleave') e.dataTransfer.dropEffect='copy'; } },true);
+addEventListener('drop',(e)=>{ if(take(e)){ eat(e); api.on=false; post({t:'dropimg',x:e.clientX,y:e.clientY}); } },true);
+})();";
+
+        /// <summary>Notices new messages in a page nobody is looking at, and tells when a page can be loaded again without harm.</summary>
+        public const string Watch = @"(()=>{ if(window.top!==window||window.__aiwatch)return;
+const T='__T__', post=(t)=>window.chrome.webview.postMessage({k:T,t}), born=Date.now(), seen=new Set();
+let input=0, changed=0, first=0, told=0, timer=0, ready=false, path=location.pathname;
+const OUT='nav,aside,header,footer,script,style,noscript,textarea,input,select,button,time,[contenteditable=true],[role=navigation],[role=banner],[role=complementary],[role=tooltip],[role=menu],[role=status],[role=progressbar],[role=textbox],[aria-hidden=true]';
+const WAIT=/^(is )?(thinking|typing|working|searching|loading|reading|waking|connecting|online|offline)|^(正在|思考|搜索中|加载)/i;
+const norm=(s)=>s.replace(/\d+/g,'#').replace(/\s+/g,' ').trim();
+const weigh=(s)=>s.length+2*(s.match(/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/g)||[]).length;
+// 只在网页里比对哪些字是新出现的，不保存也不传出内容
+const scan=()=>{ let fresh=0,n=0; if(!document.body)return 0; if(seen.size>60000) seen.clear();
+  const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT,(x)=>x.nodeType===3?NodeFilter.FILTER_ACCEPT:x.matches(OUT)?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_SKIP);
+  while(w.nextNode()&&++n<20000){ const t=norm(w.currentNode.data); if(t.length<2||seen.has(t))continue; seen.add(t); if(!WAIT.test(t)) fresh+=weigh(t); } return fresh; };
+const looking=()=>document.hasFocus()&&Date.now()-input<60000;
+const check=()=>{ timer=0; first=0; const now=Date.now();
+  if(!ready){ if(now-born<12000){ timer=setTimeout(check,12500-(now-born)); return; } ready=true; scan(); return; }
+  const moved=path!==location.pathname; path=location.pathname; const fresh=scan(); if(fresh>=5&&!moved&&!looking()) post('new'); };
+const start=()=>{ new MutationObserver(()=>{ const now=changed=Date.now(); first=first||now; if(timer&&now-first>20000)return; clearTimeout(timer); timer=setTimeout(check,2500); }).observe(document.documentElement,{childList:true,characterData:true,subtree:true}); timer=setTimeout(check,12500); };
+document.documentElement?start():addEventListener('DOMContentLoaded',start);
+for(const n of ['pointermove','pointerdown','keydown','wheel','focus']) addEventListener(n,(e)=>{ if(!e.isTrusted)return; const now=Date.now(); if(n!=='focus') input=now; if(now-told>1500){ told=now; post('seen'); } },{capture:true,passive:true});
+const draft=()=>[...document.querySelectorAll('textarea,input:not([type]),input[type=text],input[type=search],[contenteditable=true]')].some(e=>(e.value||(e.isContentEditable&&e.textContent)||'').trim()!=='');
+window.__aiwatch={
+  // 可以放心重新加载：一分钟没人动、没有打了一半的字、没有正在出来的回复
+  free:()=>Date.now()-input>60000&&Date.now()-changed>8000&&!draft(),
+  // 像切回这个标签页那样叫它一声，网页会自己去取新消息；不重新加载
+  nudge:()=>{ if(looking())return; const was=document.visibilityState; if(was!=='visible'){ Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'visible'}); Object.defineProperty(document,'hidden',{configurable:true,get:()=>false}); }
+    try{ document.dispatchEvent(new Event('visibilitychange',{bubbles:true})); window.dispatchEvent(new Event('focus')); window.dispatchEvent(new Event('online')); }catch(e){}
+    if(was!=='visible') setTimeout(()=>{ delete document.visibilityState; delete document.hidden; },1500); } };
+})();";
+
         // Approach from CodexBar and ai-usage-dashboard (both MIT, see THIRD-PARTY-NOTICES.txt). Unofficial: may break when muse.ai changes.
         public const string MuseUsage = @"window.__aideck&&window.__aideck.usage(async()=>{
 const RE=/""([0-9a-f]{40,})"",[^""]{0,200}""fetchSubscriptionAction""/;

@@ -22,6 +22,10 @@ namespace AiDeck
         delegate bool EnumProc(IntPtr h, IntPtr l);
 
         [DllImport("user32.dll")] public static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr mod, WinEventProc cb, uint pid, uint tid, uint flags);
+        [StructLayout(LayoutKind.Sequential)] struct FlashInfo { public uint Size; public IntPtr Hwnd; public uint Flags, Count, Timeout; }
+        [DllImport("user32.dll")] static extern bool FlashWindowEx(ref FlashInfo f);
+        /// <summary>Flashes the taskbar button; it stays lit until the window comes to the front.</summary>
+        public static void Flash(IntPtr h) { var f = new FlashInfo { Size = (uint)Marshal.SizeOf(typeof(FlashInfo)), Hwnd = h, Flags = 2 | 12, Count = 3 }; FlashWindowEx(ref f); }
         [DllImport("user32.dll")] public static extern bool UnhookWinEvent(IntPtr h);
         [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr l);
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);

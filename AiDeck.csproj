@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType><TargetFramework>net48</TargetFramework><LangVersion>latest</LangVersion><PlatformTarget>x64</PlatformTarget>
-    <AssemblyName>AiDeck</AssemblyName><RootNamespace>AiDeck</RootNamespace><Version>0.5.6</Version><Product>AiDeck</Product><AssemblyTitle>AiDeck</AssemblyTitle><Company>AiDeck contributors</Company>
+    <AssemblyName>AiDeck</AssemblyName><RootNamespace>AiDeck</RootNamespace><Version>0.6.4</Version><Product>AiDeck</Product><AssemblyTitle>AiDeck</AssemblyTitle><Company>AiDeck contributors</Company>
     <ApplicationManifest>src/app.manifest</ApplicationManifest><AppConfig>src/App.config</AppConfig><ApplicationIcon>src/icon.ico</ApplicationIcon>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems><DebugType>none</DebugType><Deterministic>true</Deterministic><PathMap>$(MSBuildProjectDirectory)=/src</PathMap>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion><AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath><OutputPath>build/</OutputPath>

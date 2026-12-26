@@ -16,7 +16,7 @@ namespace AiDeck
 
     class MainForm : Form
     {
-        public State State; public readonly Surface Canvas = new Surface(); readonly Surface bar = new Surface();
+        public State State; public readonly Surface Canvas = new Surface(); readonly Surface bar = new Surface(); readonly ShelfBar shelf;
         readonly List<Tile> tiles = new List<Tile>(); LayoutResult layout = new LayoutResult();
         readonly Timer tick = new Timer { Interval = 800 }, save = new Timer { Interval = 1500 }, follow = new Timer { Interval = 50 };
         readonly ToolTip tip = new ToolTip { InitialDelay = 500 }; string tipText = "";
@@ -45,7 +45,7 @@ namespace AiDeck
             State = Store.Load(); L.Use(State.Lang); Theme.Load(State.Theme); BackColor = Theme.Back;
             foreach (var d in State.Docks.ToList()) AppTile.Restore(d);          // 上次异常退出时没放回去的窗口
             State.Docks.Clear();
-            Controls.Add(Canvas); Controls.Add(bar);
+            shelf = new ShelfBar(this) { Visible = false }; Controls.Add(Canvas); Controls.Add(bar); Controls.Add(shelf);
             Fonts();
             var wa = Screen.PrimaryScreen.WorkingArea; var b = new Rectangle(State.X, State.Y, State.W, State.H);
             StartPosition = FormStartPosition.Manual;
@@ -56,22 +56,22 @@ namespace AiDeck
 
             Canvas.Paint += PaintCanvas; bar.Paint += PaintBar;
             Canvas.MouseDown += CanvasDown; Canvas.MouseMove += CanvasMove; Canvas.MouseUp += CanvasUp; Canvas.MouseDoubleClick += CanvasDouble; Canvas.MouseLeave += (s, e) => Hover(null, ""); Canvas.MouseCaptureChanged += (s, e) => { if (!Canvas.Capture && MouseButtons == MouseButtons.None) Later(() => { if (MouseButtons == MouseButtons.None) MouseLost(); }); };
-            bar.MouseDown += BarDown; bar.MouseMove += (s, e) => { var h = HitBar(e.Location); if (h != barHover) { barHover = h; bar.Invalidate(); tip.SetToolTip(bar, L.T(h == "best" ? "一键优化布局" : h == "add" ? "添加" : h == "more" ? "菜单" : "")); } bar.Cursor = h == null ? Cursors.Default : Cursors.Hand; }; bar.MouseLeave += (s, e) => { barHover = null; bar.Invalidate(); };
-            foreach (var p in new[] { Canvas, bar })
+            bar.MouseDown += BarDown; bar.MouseMove += (s, e) => { var h = HitBar(e.Location); if (h != barHover) { barHover = h; bar.Invalidate(); tip.SetToolTip(bar, L.T(h == "shelf" ? State.ShelfClosed ? "打开中转条" : "关闭中转条" : h == "best" ? "一键优化布局" : h == "add" ? "添加" : h == "more" ? "菜单" : "")); } bar.Cursor = h == null ? Cursors.Default : Cursors.Hand; }; bar.MouseLeave += (s, e) => { barHover = null; bar.Invalidate(); };
+            foreach (var p in new[] { Canvas, bar, shelf })
             {
                 p.AllowDrop = true;
                 p.DragEnter += (s, e) => { e.Effect = Droppable(e.Data) ? (e.AllowedEffect & DragDropEffects.Copy) != 0 ? DragDropEffects.Copy : DragDropEffects.Link : DragDropEffects.None; urlOver = e.Effect != DragDropEffects.None; Canvas.Invalidate(); bar.Invalidate(); };
                 p.DragLeave += (s, e) => { urlOver = false; Canvas.Invalidate(); bar.Invalidate(); };
-                p.DragDrop += (s, e) => { urlOver = false; Canvas.Invalidate(); bar.Invalidate(); var d = Dropped(e.Data); Later(() => { if (d.Item1 != null) AddUrlDropped(d.Item1); else if (d.Item2 != null) AddProgram(d.Item2); }); };
+                p.DragDrop += (s, e) => { urlOver = false; Canvas.Invalidate(); bar.Invalidate(); if (Carrying) { PictureToShelf(picture); return; } var many = ForShelf(e.Data, s == shelf); if (many != null) { Later(() => shelf.Take(many)); return; } if (s == shelf) return; var d = Dropped(e.Data); Later(() => { if (d.Item1 != null) AddUrlDropped(d.Item1); else if (d.Item2 != null) AddProgram(d.Item2); }); };
             }
             foreach (var i in State.Items) tiles.Add(Make(i));
-            tick.Tick += (s, e) => { if (DateTime.Now > nextLook) LookForUpdate(false); if (tiles.Any(t => !t.Item.IsWeb)) { history.Enqueue(new HashSet<IntPtr>(Native.AppWindows())); if (history.Count > 8) history.Dequeue(); } foreach (var t in tiles.ToArray()) t.Tick(); foreach (var t in tiles.OfType<AppTile>().Where(t => t.IdleSince < DateTime.Now.AddSeconds(-10) && !t.OnScreen).ToArray()) Merge(t); }; save.Tick += (s, e) => SaveNow(); follow.Tick += (s, e) => FollowDrag();
-            hookProc = OnWinEvent; SystemEvents.UserPreferenceChanged += SystemThemeChanged;
+            tick.Tick += (s, e) => { if (DateTime.Now > lastTick.AddSeconds(60)) { gone = lastTick; if (System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable()) Back(); } lastTick = DateTime.Now; if (DateTime.Now > nextLook) LookForUpdate(false); if (tiles.Any(t => !t.Item.IsWeb)) { history.Enqueue(new HashSet<IntPtr>(Native.AppWindows())); if (history.Count > 8) history.Dequeue(); } foreach (var t in tiles.ToArray()) t.Tick(); LookInUse(); if (DateTime.Now > nextShelf) { nextShelf = DateTime.Now.AddSeconds(shelf.Coming.Count > 0 ? 1 : shelf.Visible ? 2 : 6); shelf.Reload(); } foreach (var t in tiles.OfType<AppTile>().Where(t => t.IdleSince < DateTime.Now.AddSeconds(-10) && !t.OnScreen).ToArray()) Merge(t); }; save.Tick += (s, e) => SaveNow(); follow.Tick += (s, e) => FollowDrag();
+            hookProc = OnWinEvent; SystemEvents.UserPreferenceChanged += SystemThemeChanged; SystemEvents.PowerModeChanged += PowerChanged; System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged += NetworkChanged;
             Shown += (s, e) =>
             {
                 hook1 = Native.SetWinEventHook(Native.EV_MOVE_START, Native.EV_MOVE_END, IntPtr.Zero, hookProc, 0, 0, 2);
                 hook2 = Native.SetWinEventHook(Native.EV_FOREGROUND, Native.EV_FOREGROUND, IntPtr.Zero, hookProc, 0, 0, 2);
-                Relayout(); foreach (var t in tiles.OfType<AppTile>().ToArray()) t.StartOrFind(); tick.Start(); Catalog.Look(); nextLook = DateTime.Now.AddSeconds(20);
+                Relayout(); foreach (var t in tiles.OfType<AppTile>().ToArray()) t.StartOrFind(); tick.Start(); Catalog.Look(); nextLook = DateTime.Now.AddSeconds(20); TellNews();
             };
         }
         Tile Make(Item i) => i.IsWeb ? (Tile)new WebTile(i, this) : new AppTile(i, this);
@@ -96,7 +96,9 @@ namespace AiDeck
         Category Cat(string id) => State.Cats.FirstOrDefault(c => c.Id == id) ?? State.Cats[0];
 
         // ---------- layout ----------
-        protected override void OnLayout(LayoutEventArgs e) { base.OnLayout(e); if (State == null) return; int h = S(42); bar.Bounds = new Rectangle(0, 0, ClientSize.Width, h); Canvas.Bounds = new Rectangle(0, h, ClientSize.Width, Math.Max(0, ClientSize.Height - h)); Relayout(); }
+        protected override void OnLayout(LayoutEventArgs e) { base.OnLayout(e); if (State == null || shelf == null) return; int h = S(46); bar.Bounds = new Rectangle(0, 0, ClientSize.Width, h); int f = shelf.Wanted ? S(56) : 0; shelf.Visible = shelf.On = f > 0; shelf.Bounds = new Rectangle(0, ClientSize.Height - f, ClientSize.Width, f); Canvas.Bounds = new Rectangle(0, h, ClientSize.Width, Math.Max(0, ClientSize.Height - h - f)); Relayout(); }
+        protected override void OnResizeEnd(EventArgs e) { base.OnResizeEnd(e); if (State != null && !closing) { KeepBounds(); SaveSoon(); } }
+        void KeepBounds() { var b = full || WindowState != FormWindowState.Normal ? RestoreBounds : Bounds; State.X = b.X; State.Y = b.Y; State.W = b.Width; State.H = b.Height; State.Max = !full && WindowState == FormWindowState.Maximized; }
         protected override void OnDpiChanged(DpiChangedEventArgs e) { base.OnDpiChanged(e); Fonts(); PerformLayout(); }
         protected override void OnMove(EventArgs e) { base.OnMove(e); if (State != null) PlaceApps(); }
         protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Native.ThemeTitleBar(Handle, Theme.Dark, Theme.Back); }
@@ -106,7 +108,7 @@ namespace AiDeck
         public void Relayout()
         {
             if (closing || !IsHandleCreated) return; layouts++;
-            int gap = big != null ? 0 : S(6); var area = Rectangle.Inflate(Canvas.ClientRectangle, -gap, -gap);
+            int gap = big != null ? 0 : S(8); var area = Rectangle.Inflate(Canvas.ClientRectangle, -gap, -gap);
             if (big != null && (!InView(big) || !tiles.Contains(big))) { SetBig(null); return; }
             List<Group> groups;
             if (big != null) groups = new List<Group> { new Group { Cat = big.Item.Cat, Ids = { big.Item.Id } } };
@@ -115,7 +117,7 @@ namespace AiDeck
             foreach (var t in tiles)
             {
                 Rectangle r; bool on = layout.Tiles.TryGetValue(t.Item.Id, out r);
-                if (on) { t.Bounds = r; int h = S(28); t.Body = new Rectangle(r.X + 1, r.Y + h, Math.Max(1, r.Width - 2), Math.Max(1, r.Height - h - 1)); }
+                if (on) { t.Bounds = r; int h = S(Head); t.Body = new Rectangle(r.X + 1, r.Y + h, Math.Max(1, r.Width - 2), Math.Max(1, r.Height - h - 1)); }
                 t.Place(on && !Minimized);
             }
             Canvas.Invalidate(); bar.Invalidate();
@@ -374,7 +376,59 @@ Action<string> read = u => Later(() =>
         }
         void PushHides() { foreach (var t in tiles.OfType<WebTile>()) t.RefreshHides(); }
 
-        static bool Droppable(IDataObject d) { var x = Dropped(d); return x.Item1 != null || x.Item2 != null; }
+        // ---------- files on their way from one window to another ----------
+        class Picture { public WebTile From; public string Src; public Task<byte[]> Data; public DateTime At; }
+        Picture picture, last; bool Carrying => picture != null && picture.At > DateTime.Now.AddMinutes(-2);
+        public void PictureStarts(WebTile t, string src) { picture = new Picture { From = t, Src = src, At = DateTime.Now, Data = t.Picture(src) }; foreach (var o in tiles.OfType<WebTile>()) if (o != t) o.ExpectPicture(true); }
+        public void PictureEnds(WebTile t) { foreach (var o in tiles.OfType<WebTile>()) o.ExpectPicture(false); if (picture != null && picture.From == t) { last = picture; last.At = DateTime.Now; picture = null; } }
+        public async void PictureDropped(WebTile t, double x, double y)
+        {
+            var p = picture ?? last; if (p == null || p.From == t || (picture == null && p.At < DateTime.Now.AddSeconds(-20))) return; var b = await p.Data; var k = ShelfFiles.Picture(b); if (k == null) { toast.Say("这张图片取不出来，可以先在网页里下载"); return; }
+            var name = ShelfFiles.PictureName(p.Src, k[0], L.T("图片")); if (!await t.Give(b, name, k[1], x, y) && shelf.Put(name, b) != null) toast.Say("这个网页没接住，图片放在下面的中转条里了");
+        }
+        async void PictureToShelf(Picture p) { var b = await p.Data; var k = ShelfFiles.Picture(b); if (k == null) toast.Say("这张图片取不出来，可以先在网页里下载"); else shelf.Put(ShelfFiles.PictureName(p.Src, k[0], L.T("图片")), b); }
+        public void Download(object s, CoreWebView2DownloadStartingEventArgs e)
+        {
+            if (State.NoShelfDownloads || closing) return; var c = shelf.Expect(Path.GetFileName(e.ResultFilePath)); if (c == null) return;
+            e.ResultFilePath = c.Path; e.Handled = true; var op = e.DownloadOperation; c.Keep = op; c.Part = 0;
+            c.Cancel = () => { try { op.Cancel(); } catch (Exception x) when (x is InvalidOperationException || x is System.Runtime.InteropServices.COMException) { } shelf.Done(c); };
+            c.Look = () =>
+            {
+                try
+                {
+                    double all = Convert.ToDouble(op.TotalBytesToReceive); if (all > 0) c.Part = op.BytesReceived / all;
+                    if (op.State == CoreWebView2DownloadState.InProgress) return null; if (op.State == CoreWebView2DownloadState.Completed) return "";
+                    return op.InterruptReason == CoreWebView2DownloadInterruptReason.UserCanceled || op.InterruptReason == CoreWebView2DownloadInterruptReason.UserShutdown ? "" : "failed";
+                }
+                catch (Exception x) when (x is InvalidOperationException || x is System.Runtime.InteropServices.COMException) { return null; }
+            };
+            op.BytesReceivedChanged += (a, b) => { double all = Convert.ToDouble(op.TotalBytesToReceive); if (all > 0) c.Part = op.BytesReceived / all; shelf.Invalidate(); };
+            op.StateChanged += (a, b) => { if (!closing && op.State != CoreWebView2DownloadState.InProgress) Later(shelf.Reload); };
+        }
+        /// <summary>Files that belong on the shelf. A single program, shortcut or folder still becomes a window, unless it is dropped on the shelf itself.</summary>
+        static string[] ForShelf(IDataObject d, bool onShelf)
+        {
+            var f = d.GetDataPresent(DataFormats.FileDrop) ? d.GetData(DataFormats.FileDrop) as string[] : null; if (f == null) return null; f = f.Where(File.Exists).ToArray(); if (f.Length == 0) return null;
+            return onShelf || f.Length > 1 || !new[] { ".exe", ".lnk", ".url" }.Contains(Path.GetExtension(f[0]).ToLowerInvariant()) ? f : null;
+        }
+        public ContextMenuStrip ShelfMenu(string file)
+        {
+            var m = NewMenu();
+            if (file != null) { Add(m.Items, "打开所在文件夹", () => shelf.OpenFolder(file)); Add(m.Items, "另存到…", () => shelf.SaveAs(file)); Add(m.Items, "删除（放进回收站）", () => shelf.Drop(file)); return m; }
+            ShelfItems(m.Items); return m;
+        }
+        void ShelfItems(ToolStripItemCollection c)
+        {
+            Add(c, "清空全部（放进回收站）", shelf.Clear).Enabled = !shelf.Empty; Add(c, "打开中转文件夹", () => shelf.OpenFolder());
+            var at = Add(c, "存放位置", null); Add(at.DropDownItems, L.F("现在：{0}", shelf.Dir), null).Enabled = false;
+            foreach (var d in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady)) { var x = d.Name; Add(at.DropDownItems, L.F("{0} 盘", x.Substring(0, 1)), () => shelf.Move(x), string.Equals(Path.GetDirectoryName(shelf.Dir), x, StringComparison.OrdinalIgnoreCase)); }
+            Add(at.DropDownItems, "选文件夹…", () => { using (var d = new FolderBrowserDialog { Description = L.T("中转文件放在哪里") }) if (d.ShowDialog(this) == DialogResult.OK) shelf.Move(d.SelectedPath); });
+            Add(c, "下载的文件放进中转条", () => { State.NoShelfDownloads = !State.NoShelfDownloads; SaveSoon(); }, !State.NoShelfDownloads);
+            Add(c, "显示中转条", () => ShowShelf(State.ShelfClosed), !State.ShelfClosed);
+        }
+        public void ShowShelf(bool on) { State.ShelfClosed = !on; SaveSoon(); shelf.Reload(); PerformLayout(); bar.Invalidate(); }
+
+        bool Droppable(IDataObject d) { if (Carrying || ForShelf(d, false) != null) return true; var x = Dropped(d); return x.Item1 != null || x.Item2 != null; }
         static Tuple<string, string> Dropped(IDataObject d)
         {
             if (d.GetDataPresent(DataFormats.FileDrop))
@@ -392,8 +446,8 @@ Action<string> read = u => Later(() =>
 
         // ---------- canvas painting ----------
         Tile hoverTile; string hoverPart = "";
-        Rectangle BtnMore(Tile t) => new Rectangle(t.Bounds.Right - S(30), t.Bounds.Y + S(2), S(26), S(24));
-        Rectangle BtnBig(Tile t) => new Rectangle(t.Bounds.Right - S(56), t.Bounds.Y + S(2), S(26), S(24));
+        Rectangle BtnMore(Tile t) => new Rectangle(t.Bounds.Right - S(32), t.Bounds.Y + S(4), S(26), S(24));
+        Rectangle BtnBig(Tile t) => new Rectangle(t.Bounds.Right - S(58), t.Bounds.Y + S(4), S(26), S(24));
         Rectangle ActionBox(Tile t) { int w = S(110), h = S(32); return new Rectangle(t.Body.X + (t.Body.Width - w) / 2, t.Body.Y + t.Body.Height / 2 + S(10), w, h); }
         const TextFormatFlags Left = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
         const TextFormatFlags Mid = TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix;
@@ -408,7 +462,7 @@ Action<string> read = u => Later(() =>
             if (layout.Tiles.Count == 0)
             {
                 var r = Canvas.ClientRectangle; int cy = r.Height / 2;
-                var box = Rectangle.Inflate(new Rectangle(r.Width / 2, cy, 0, 0), S(210), S(90)); Theme.Stroke(g, box, S(14), Theme.Line, S(2));
+                var box = Rectangle.Inflate(new Rectangle(r.Width / 2, cy, 0, 0), S(230), S(96)); Theme.Fill(g, box, S(16), Theme.Card); using (var dash = new Pen(Theme.Accent, S(1.6)) { DashStyle = DashStyle.Dash }) using (var edge = Theme.Round(box, S(16))) g.DrawPath(dash, edge);
                 TextRenderer.DrawText(g, L.T("把 AI 拖进来"), new Font(fBold.FontFamily, 20 * Scale, FontStyle.Bold, GraphicsUnit.Pixel), new Rectangle(0, cy - S(48), r.Width, S(34)), Theme.Text, Mid);
                 TextRenderer.DrawText(g, L.T("软件：拖它的标题栏　　网页：拖地址栏里的网址\n也可以点右上角的 ＋"), fText, new Rectangle(0, cy - S(6), r.Width, S(48)), Theme.Dim, TextFormatFlags.HorizontalCenter);
             }
@@ -418,12 +472,19 @@ Action<string> read = u => Later(() =>
             }
             if (dragTile != null && dragOver != null) Theme.Stroke(g, dragOver.Bounds, S(9), Theme.Accent, S(3));
         }
+        static readonly Color NewRed = Color.FromArgb(0xE5, 0x48, 0x4D);
+        const int Head = 32; Tile inUse;
+        /// <summary>Marks the window that is being typed in.</summary>
+        public void LookInUse() { var t = tiles.FirstOrDefault(x => x.Shown && x.InUse); if (t == inUse) return; if (inUse != null) Repaint(inUse); inUse = t; if (t != null) Repaint(t); }
         void PaintTile(Graphics g, Tile t)
         {
-            var r = t.Bounds; var c = Theme.C(Cat(t.Item.Cat).Color); int h = S(28);
-            Theme.Fill(g, r, S(9), Theme.Card); Theme.Stroke(g, new Rectangle(r.X, r.Y, r.Width - 1, r.Height - 1), S(9), Theme.Line, 1);
-            int x = r.X + S(10); var ic = new Rectangle(x, r.Y + S(6), S(16), S(16));
-            if (t.Icon != null) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(t.Icon, ic); } else using (var b = new SolidBrush(c)) g.FillEllipse(b, new Rectangle(x + S(4), r.Y + S(10), S(8), S(8)));
+            var r = t.Bounds; var c = Theme.C(Cat(t.Item.Cat).Color); int h = S(Head); bool use = t == inUse;
+            Theme.Fill(g, r, S(10), Theme.Card); if (use) { var clip = g.Save(); g.SetClip(new Rectangle(r.X, r.Y, r.Width, h)); Theme.Fill(g, r, S(10), Theme.Soft); g.Restore(clip); }
+            using (var line = new Pen(Theme.Line)) g.DrawLine(line, r.X + 1, r.Y + h - 1, r.Right - 2, r.Y + h - 1);
+            Theme.Stroke(g, new Rectangle(r.X, r.Y, r.Width - 1, r.Height - 1), S(10), use ? Theme.Accent : Theme.Line, use ? Math.Max(1.4f, 1.4f * Scale) : 1);
+            int x = r.X + S(11); var ic = new Rectangle(x, r.Y + (h - S(18)) / 2, S(18), S(18));
+            if (t.Icon != null) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(t.Icon, ic); } else using (var b = new SolidBrush(c)) g.FillEllipse(b, new Rectangle(x + S(4), r.Y + (h - S(10)) / 2, S(10), S(10)));
+            if (t.Fresh) using (var ring = new SolidBrush(use ? Theme.Soft : Theme.Card)) using (var red = new SolidBrush(NewRed)) { g.FillEllipse(ring, ic.Right - S(6), ic.Y - S(4), S(11), S(11)); g.FillEllipse(red, ic.Right - S(5), ic.Y - S(3), S(9), S(9)); }
             x = ic.Right + S(7); int right = BtnBig(t).X - S(6);
             var u = t.Usage; int nameW = Wide(g, t.Item.Name, fBold); t.QuotaRect = Rectangle.Empty; List<List<Chip>> ways;
             Func<bool, string[], List<List<Chip>>> say = (accent, q) => q.Select(z => new List<Chip> { new Chip { Label = L.T(z), Accent = accent } }).ToList();
@@ -457,7 +518,7 @@ Action<string> read = u => Later(() =>
         Splitter split; double[] splitStart; Point down; Tile downTile, dragTile, dragOver;
         Tile TileAt(Point p) => tiles.FirstOrDefault(t => layout.Tiles.ContainsKey(t.Item.Id) && t.Bounds.Contains(p));
         Splitter SplitAt(Point p) => layout.Splitters.Where(x => Rectangle.Inflate(x.Hit, S(1), S(1)).Contains(p)).OrderByDescending(x => x.Hit.Width * x.Hit.Height).FirstOrDefault();
-        string PartAt(Tile t, Point p) => t == null ? "" : BtnMore(t).Contains(p) ? "more" : BtnBig(t).Contains(p) ? "big" : t.Status != "" && t.Action != "" && ActionBox(t).Contains(p) ? "act" : t.QuotaRect.Contains(p) ? "quota" : p.Y < t.Bounds.Y + S(28) ? "head" : "";
+        string PartAt(Tile t, Point p) => t == null ? "" : BtnMore(t).Contains(p) ? "more" : BtnBig(t).Contains(p) ? "big" : t.Status != "" && t.Action != "" && ActionBox(t).Contains(p) ? "act" : t.QuotaRect.Contains(p) ? "quota" : p.Y < t.Bounds.Y + S(Head) ? "head" : "";
         void Hover(Tile t, string part)
         {
             if (t != hoverTile || part != hoverPart) { var o = hoverTile; hoverTile = t; hoverPart = part; if (o != null) Canvas.Invalidate(o.Bounds); if (t != null) Canvas.Invalidate(t.Bounds); }
@@ -468,7 +529,7 @@ Action<string> read = u => Later(() =>
         {
             var t = TileAt(e.Location); var part = PartAt(t, e.Location);
             if (e.Button == MouseButtons.Right) { if (t != null) TileMenu(t).Show(Canvas, e.Location); return; }
-            if (e.Button != MouseButtons.Left) return;
+            if (e.Button != MouseButtons.Left) return; if (t != null) MarkNew(t, false);
             if (part == "more") { TileMenu(t).Show(Canvas, new Point(BtnMore(t).X, BtnMore(t).Bottom)); return; }
             if (part == "big") { pressBig = t; return; }
             if (part == "act") { t.DoAction(); return; }
@@ -580,11 +641,29 @@ Action<string> read = u => Later(() =>
             Theme.Load(State.Theme); BackColor = Theme.Back; Native.ThemeTitleBar(Handle, Theme.Dark, Theme.Back);
             foreach (var t in tiles.OfType<WebTile>()) t.ApplyTheme(); Invalidate(true);
         }
+        /// <summary>After an update: once, what is new and how to use it. A first start has nothing to compare with.</summary>
+        async void TellNews()
+        {
+            var seen = State.SeenVersion ?? ""; if (seen == Program.Version) return; bool first = seen == "" && tiles.Count == 0; State.SeenVersion = Program.Version; SaveNow();
+            if (first || (seen != "" && !Updater.Newer(Program.Version, seen))) return; await Task.Delay(1500); if (closing || IsDisposed) return;
+            News.Show(this, seen == "" ? "0.5.6" : seen, true);        // 0.5.6 and older did not keep it
+        }
+        // ---------- new messages and lost connections ----------
+        public void MarkNew(Tile t, bool on)
+        {
+            if (t.Fresh == on || !tiles.Contains(t)) return; t.Fresh = on; Repaint(t); bar.Invalidate();
+            if (on && (Minimized || ActiveForm == null)) Native.Flash(Handle);
+        }
+        DateTime nextShelf = DateTime.MinValue, gone = DateTime.MaxValue, lastTick = DateTime.MaxValue.AddDays(-1);   // no tick for a minute: the computer was asleep
+        void Lost() { if (gone == DateTime.MaxValue) gone = DateTime.Now; }
+        void Back() { bool lost = gone < DateTime.Now.AddSeconds(-20); gone = DateTime.MaxValue; if (lost && !closing) foreach (var t in tiles.OfType<WebTile>()) t.ReloadWhenFree(); }
+        void PowerChanged(object s, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Suspend) Lost(); else if (e.Mode == PowerModes.Resume) Later(() => { if (System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable()) Back(); }); }
+        void NetworkChanged(object s, System.Net.NetworkInformation.NetworkAvailabilityEventArgs e) { if (e.IsAvailable) Later(Back); else Later(Lost); }
         void SystemThemeChanged(object s, UserPreferenceChangedEventArgs e) { if (e.Category == UserPreferenceCategory.General && string.IsNullOrEmpty(State.Theme)) Later(() => { bool was = Theme.Dark; Theme.Load(""); if (was != Theme.Dark) ApplyTheme(); }); }
         /// <summary>Tries the possible arrangements of what is open now and keeps the one that suits the windows best.</summary>
         void Optimize()
         {
-            SetBig(null); int gap = S(6); var area = Rectangle.Inflate(Canvas.ClientRectangle, -gap, -gap);
+            SetBig(null); int gap = S(8); var area = Rectangle.Inflate(Canvas.ClientRectangle, -gap, -gap);
             var g = GroupsNow(); int n = g.Sum(x => x.Ids.Count); if (n == 0) return;
             Grids.Optimize(area, State.View, g, State.Weights, gap, Scale); SaveSoon(); Relayout(); toast.Say(L.F("已按 {0} 个窗口重新排好", n), "", null, 2500);
         }
@@ -618,12 +697,17 @@ Action<string> read = u => Later(() =>
         {
             var m = NewMenu(); Add(m.Items, "全屏　F11", ToggleFull, full);
             bool auto; using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) auto = k?.GetValue("AiDeck") != null;
-            Add(m.Items, "开机自动打开", () => { using (var k = Registry.CurrentUser.CreateSubKey(RunKey)) if (auto) k.DeleteValue("AiDeck", false); else k.SetValue("AiDeck", "\"" + Application.ExecutablePath + "\""); }, auto);
             var look = Add(m.Items, "外观", null); foreach (var v in new[] { new[] { "", "跟随系统" }, new[] { "light", "白天" }, new[] { "dark", "黑夜" } }) { var x = v[0]; Add(look.DropDownItems, v[1], () => { State.Theme = x; SaveSoon(); ApplyTheme(); }, (State.Theme ?? "") == x); }
             var lang = Add(m.Items, L.T("语言") == "Language" ? "语言" : L.T("语言") + " / Language", null); Add(lang.DropDownItems, "跟随系统", () => SetLang(""), string.IsNullOrEmpty(State.Lang)); foreach (var v in L.Names) { var x = v[0]; Add(lang.DropDownItems, v[1], () => SetLang(x), State.Lang == x); }
             var often = Add(m.Items, "额度更新间隔", null); foreach (var v in new[] { 5, 10, 15, 30, 60, 0 }) { int x = v; Add(often.DropDownItems, v == 0 ? "只在点击时更新" : L.F("每 {0} 分钟", v), () => { State.QuotaMinutes = x; foreach (var t in tiles) t.IntervalChanged(); SaveSoon(); }, State.QuotaMinutes == v); }
-            Add(m.Items, "新建分类…", () => EditCat(null)); Add(m.Items, "恢复默认布局", () => { State.Weights.Clear(); SaveSoon(); Relayout(); });
-            m.Items.Add(new ToolStripSeparator()); if (newVersion != "") Add(m.Items, L.F("更新到 {0}", newVersion), UpdateNow); else Add(m.Items, "检查更新", () => LookForUpdate(true)); Add(m.Items, "自动检查更新", () => { State.NoUpdateCheck = !State.NoUpdateCheck; SaveSoon(); }, !State.NoUpdateCheck);
+            var lay = Add(m.Items, "分类和布局", null).DropDownItems; Add(lay, "新建分类…", () => EditCat(null)); Add(lay, "恢复默认布局", () => { State.Weights.Clear(); SaveSoon(); Relayout(); });
+            ShelfItems(Add(m.Items, "文件中转条", null).DropDownItems);
+            var msg = Add(m.Items, "消息", null).DropDownItems; Add(msg, "新消息提醒", () => { State.NoNewMark = !State.NoNewMark; if (State.NoNewMark) foreach (var t in tiles) MarkNew(t, false); SaveSoon(); }, !State.NoNewMark);
+            Add(msg, "每分钟叫醒网页（试用）", () => { State.Nudge = !State.Nudge; SaveSoon(); }, State.Nudge);
+            m.Items.Add(new ToolStripSeparator());
+            Add(m.Items, "开机自动打开", () => { using (var k = Registry.CurrentUser.CreateSubKey(RunKey)) if (auto) k.DeleteValue("AiDeck", false); else k.SetValue("AiDeck", "\"" + Application.ExecutablePath + "\""); }, auto);
+            Add(m.Items, "更新说明", () => News.Show(this, "", false));
+            if (newVersion != "") Add(m.Items, L.F("更新到 {0}", newVersion), UpdateNow); else Add(m.Items, "检查更新", () => LookForUpdate(true)); Add(m.Items, "自动检查更新", () => { State.NoUpdateCheck = !State.NoUpdateCheck; SaveSoon(); }, !State.NoUpdateCheck);
             Add(m.Items, "打开数据文件夹（含登录，勿分享）", () => Open(Store.Dir)); Add(m.Items, "AiDeck " + Program.Version + ((ModifierKeys & Keys.Shift) == 0 ? "" : "　　层级 " + Native.Raised + "/" + orders + "　激活 " + focus + "　布局 " + layouts + "　重画 " + paints), null).Enabled = false; return m;
         }
         void EditCat(Category c)
@@ -641,19 +725,22 @@ Action<string> read = u => Later(() =>
         string HitBar(Point p) { foreach (var k in barHits) if (k.Value.Contains(p)) return k.Key; return null; }
         void PaintBar(object s, PaintEventArgs e)
         {
-            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; barHits.Clear(); int x = S(8), h = S(28), y = (bar.Height - h) / 2, limit = bar.Width - S(120);
+            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; barHits.Clear(); int x = S(10), h = S(30), y = (bar.Height - h) / 2 + S(1), limit = bar.Width - S(172);
             var pills = new List<Tuple<string, string, Color, int>> { Tuple.Create("all", L.T("全部"), Theme.Accent, tiles.Count) }; pills.AddRange(State.Cats.Select(c => Tuple.Create(c.Id, L.T(c.Name), Theme.C(c.Color), tiles.Count(t => t.Item.Cat == c.Id))));
             foreach (var p in pills)
             {
-                var txt = p.Item4 > 0 ? p.Item2 + "  " + p.Item4 : p.Item2; int w = Wide(g, txt, fText) + S(34); if (x + w > limit) break;
+                var txt = p.Item2; int news = tiles.Count(t => t.Fresh && (p.Item1 == "all" || t.Item.Cat == p.Item1)); bool fresh = news > 0; var num = fresh ? news.ToString() : p.Item4 > 0 ? p.Item4.ToString() : ""; int tw = Wide(g, txt, fText), nw = num == "" ? 0 : Math.Max(S(18), Wide(g, num, fSmall) + S(9)); int w = S(26) + tw + (nw > 0 ? nw + S(14) : S(12)); if (x + w > limit) break;
                 var r = new Rectangle(x, y, w, h); bool on = State.View == p.Item1; var key = "cat:" + p.Item1;
                 if (on || barHover == key) Theme.Fill(g, r, h / 2, on ? Theme.Card : Theme.Hover); if (dragTile != null && barHover == key && p.Item1 != "all") Theme.Stroke(g, r, h / 2, Theme.Accent, S(2));
                 using (var b = new SolidBrush(p.Item3)) g.FillEllipse(b, r.X + S(11), r.Y + (h - S(7)) / 2, S(7), S(7));
-                TextRenderer.DrawText(g, txt, fText, new Rectangle(r.X + S(24), r.Y, w - S(26), h), on ? Theme.Text : Theme.Dim, Left); barHits.Add(new KeyValuePair<string, Rectangle>(key, r)); x += w + S(2);
+                TextRenderer.DrawText(g, txt, fText, new Rectangle(r.X + S(25), r.Y, tw + 2, h), on ? Theme.Text : Theme.Dim, Left);
+                if (nw > 0) { var n = new Rectangle(r.X + S(25) + tw + S(5), r.Y + (h - S(18)) / 2, nw, S(18)); Theme.Fill(g, n, S(9), fresh ? NewRed : on ? Theme.Soft : barHover == key ? Theme.Card : Theme.Hover); TextRenderer.DrawText(g, num, fSmall, n, fresh ? Color.White : on ? Theme.Accent : Theme.Dim, Mid | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding); } barHits.Add(new KeyValuePair<string, Rectangle>(key, r)); x += w + S(2);
             }
-            var add = new Rectangle(bar.Width - S(76), y, S(32), h); var more = new Rectangle(bar.Width - S(40), y, S(32), h);
-            var best = new Rectangle(bar.Width - S(112), y, S(32), h); if (barHover == "best") Theme.Fill(g, best, S(8), Theme.Hover); barHits.Add(new KeyValuePair<string, Rectangle>("best", best));
+            var add = new Rectangle(bar.Width - S(80), y, S(34), h); var more = new Rectangle(bar.Width - S(42), y, S(34), h);
+            var best = new Rectangle(bar.Width - S(126), y, S(34), h); if (barHover == "best") Theme.Fill(g, best, S(8), Theme.Hover); barHits.Add(new KeyValuePair<string, Rectangle>("best", best));
             { int k = S(16), bx = best.X + (best.Width - k) / 2, by = best.Y + (h - k) / 2, q = S(2), a = (int)(k * 0.42); var ink = barHover == "best" ? Theme.Text : Theme.Dim; Theme.Fill(g, new Rectangle(bx, by, a, k), S(2), ink); Theme.Fill(g, new Rectangle(bx + a + q, by, k - a - q, (k - q) / 2), S(2), ink); Theme.Fill(g, new Rectangle(bx + a + q, by + (k + q) / 2, k - a - q, k - (k + q) / 2), S(2), ink); }
+            var tray = new Rectangle(bar.Width - S(164), y, S(34), h); if (!State.ShelfClosed) Theme.Fill(g, tray, S(8), Theme.Shelf); else if (barHover == "shelf") Theme.Fill(g, tray, S(8), Theme.Hover); using (var cut = new Pen(Theme.Line)) g.DrawLine(cut, bar.Width - S(86), y + S(6), bar.Width - S(86), y + h - S(6)); barHits.Add(new KeyValuePair<string, Rectangle>("shelf", tray));
+            { int k = S(16), bx = tray.X + (tray.Width - k) / 2, by = tray.Y + (h - k) / 2; var ink = !State.ShelfClosed ? Theme.Ink : barHover == "shelf" ? Theme.Text : Theme.Dim; using (var p = new Pen(ink, S(1.5))) using (var r = Theme.Round(new Rectangle(bx, by, k - 1, k - 1), S(3))) g.DrawPath(p, r); Theme.Fill(g, new Rectangle(bx + S(3), by + k - S(6), k - S(6), S(3)), S(1), ink); }
             Theme.Fill(g, add, S(8), barHover == "add" || urlOver ? Theme.Accent : Theme.Card); if (barHover == "more") Theme.Fill(g, more, S(8), Theme.Hover);
             using (var p = new Pen(barHover == "add" || urlOver ? Theme.Back : Theme.Text, S(1.8))) { int cx = add.X + add.Width / 2, cy = add.Y + h / 2, k = S(6); g.DrawLine(p, cx - k, cy, cx + k, cy); g.DrawLine(p, cx, cy - k, cx, cy + k); }
             using (var p = new Pen(Theme.Dim, S(1.6))) for (int i = -1; i <= 1; i++) { int cy = more.Y + h / 2 + i * S(5); g.DrawLine(p, more.X + S(9), cy, more.Right - S(9), cy); }
@@ -664,8 +751,9 @@ Action<string> read = u => Later(() =>
         {
             var h = HitBar(e.Location); if (h == null) return;
             if (h == "best") { Optimize(); return; }
-            if (h == "add") { var m = AddMenu(); m.Show(bar, new Point(bar.Width - S(8), bar.Height), ToolStripDropDownDirection.BelowLeft); }
-            else if (h == "more") { var m = MainMenu(); m.Show(bar, new Point(bar.Width - S(8), bar.Height), ToolStripDropDownDirection.BelowLeft); }
+            if (h == "shelf") { ShowShelf(State.ShelfClosed); return; }
+            if (h == "add") { var m = AddMenu(); m.Show(bar, new Point(bar.Width - S(8), bar.Height - S(2)), ToolStripDropDownDirection.BelowLeft); }
+            else if (h == "more") { var m = MainMenu(); m.Show(bar, new Point(bar.Width - S(8), bar.Height - S(2)), ToolStripDropDownDirection.BelowLeft); }
             else if (e.Button == MouseButtons.Right && h != "cat:all")
             {
                 var c = Cat(h.Substring(4)); var m = NewMenu(); Add(m.Items, "改名…", () => EditCat(c));
@@ -699,8 +787,8 @@ Action<string> read = u => Later(() =>
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             base.OnFormClosing(e); if (e.Cancel || closing) return;
-            SystemEvents.UserPreferenceChanged -= SystemThemeChanged; tick.Stop(); follow.Stop(); if (hook1 != IntPtr.Zero) Native.UnhookWinEvent(hook1); if (hook2 != IntPtr.Zero) Native.UnhookWinEvent(hook2);
-            var b = full || WindowState != FormWindowState.Normal ? RestoreBounds : Bounds; State.X = b.X; State.Y = b.Y; State.W = b.Width; State.H = b.Height; State.Max = !full && WindowState == FormWindowState.Maximized;
+            SystemEvents.UserPreferenceChanged -= SystemThemeChanged; SystemEvents.PowerModeChanged -= PowerChanged; System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged -= NetworkChanged; tick.Stop(); follow.Stop(); if (hook1 != IntPtr.Zero) Native.UnhookWinEvent(hook1); if (hook2 != IntPtr.Zero) Native.UnhookWinEvent(hook2);
+            KeepBounds();
             ReturnWindows(); SaveNow(); foreach (var t in tiles) t.Dispose();
         }
     }

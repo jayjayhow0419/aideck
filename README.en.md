@@ -10,6 +10,35 @@ Windows 10 / 11 · installer about 0.4 MB · free and open source · no server
 
 <sub>Mockup. The AI names, chats and numbers are made up.</sub>
 
+## What's new
+
+**0.6.4** (2026-12-26)
+
+- **File shelf**: files you download in a page wait at the bottom of the window, ready to be dragged into any chat. It shows the latest and the previous file; open the folder, delete one or clear all (to the Recycle Bin), or choose another drive
+- **Drag pictures across**: from one web chat straight into another
+- **New message dots**: a red dot on the window, a red count on its group and a flashing taskbar button
+- **Catches up by itself** after sleep or a lost connection, once you are not using the page
+- **Tidier interface**: the window in use is outlined, and the menu is grouped
+- **What's new** is shown once after an update: everything from the recent versions and how to use it, with new things marked; also in ☰ → What's new
+- Window size and position are saved right after a change
+- Trial: ☰ → Messages → Wake pages every minute (off by default)
+
+**0.5.6** (2026-12-26)
+
+- New "Other" group for folders and programs that are not AI; a folder opens again next time
+- Antigravity's Gemini and Claude/GPT limits are shown apart
+- Clicking a limit shows that it is being read, and can open its usage page
+- Hidden pages no longer go to sleep, so replies keep arriving (uses a little more memory)
+- Fixed: Antigravity's limit could not be read; Claude's reset times were missing; a desktop app dragged out and back needed a new quota sign-in
+
+**0.5.0** (2026-12-23)
+
+- Quotas are coloured bars: green is plenty, amber is 40% or less, red is 15% or less
+- Services with two limits, such as 5 hours and weekly, show both
+- AiDeck tells you about new versions and can install them
+
+Older versions: [changelog](CHANGELOG.en.md). Already installed? ☰ → Check for updates; how to use it all: ☰ → What's new.
+
 ## Why I made this
 
 I use several AI apps every day, and I was spending my time looking for windows.
@@ -66,6 +95,9 @@ It also has gaps: Windows only, no prompt broadcasting, and it's a young project
 - **Comes back by itself** with the same windows and layout
 - **Clean taskbar**: docked desktop apps no longer take up taskbar space
 - **Release** by dragging a title bar out, or right-click → Release. It won't reopen by itself
+- **Move files between AIs**: drag a file from a folder into a chat, or a picture from one web chat into another. Downloads wait on a shelf at the bottom, ready to be dragged into any window. The shelf holds downloads and copies only; deleting and clearing use the Recycle Bin. Change its drive in ☰ → File shelf
+- **New message dots**: a red dot on the window and its group, and a flashing taskbar button, when a chat page you are not looking at gets a message. Turn it off in ☰ → Messages
+- **Catches up by itself** after sleep or a lost connection, once you are not using the page. If a site is still slow, try ☰ → Messages → Wake pages every minute (trial); the site may then count messages as read
 - **Folders too**: drag in a folder window or the folder itself, or use ＋ → Folder. The same folder opens next time. Folders go to the "Other" group
 - **Separate login per web window**, kept until the site expires it
 - **Quota as coloured bars** on each window: the longer the bar, the more is left. Green is plenty, amber is 40% or less, red is 15% or less. Refreshed every 5 minutes by default (change it in ☰)
@@ -124,7 +156,7 @@ The fallback uses its own folder and leaves your normal browser data alone. AiDe
 
 ## Install
 
-Get it from [Releases](../../releases): [`AiDeck-Setup.exe`](../../releases/latest/download/AiDeck-Setup.exe) (recommended) or [`AiDeck-Portable.zip`](../../releases/latest/download/AiDeck-Portable.zip) (unzip and run `AiDeck.exe`).
+Get it from [Releases](../../releases): [`AiDeck-Setup-0.6.4.exe`](../../releases/download/v0.6.4/AiDeck-Setup-0.6.4.exe) (recommended) or [`AiDeck-Portable-0.6.4.zip`](../../releases/download/v0.6.4/AiDeck-Portable-0.6.4.zip) (unzip and run `AiDeck.exe`).
 
 **Requires** 64-bit Windows 10 (1903+) or Windows 11, .NET Framework 4.8 and [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/). Most PCs already have the last two.
 
@@ -153,7 +185,7 @@ No server, no analytics, no data collection. Layout and logins stay on your PC, 
 
 That folder contains your logins. **Don't share it.** Uninstalling keeps it; delete it by hand if you want it gone.
 
-Checking for updates opens the release page on GitHub and sends no account or usage data. Quotas are read from what each site's usage page displays. Your login data isn't extracted or sent anywhere.
+Checking for updates opens the release page on GitHub and sends no account or usage data. New messages are noticed by comparing text inside the page; nothing is stored or sent. Quotas are read from what each site's usage page displays. Your login data isn't extracted or sent anywhere.
 
 ## Limitations
 

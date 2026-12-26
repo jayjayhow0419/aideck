@@ -12,6 +12,7 @@ namespace AiDeck
     static class L
     {
         public static readonly string[][] Names = { new[] { "zh", "简体中文" }, new[] { "en", "English" }, new[] { "zht", "繁體中文" }, new[] { "ja", "日本語" }, new[] { "ko", "한국어" } };
+        public static bool IsChinese => col == 0 || col == 2;
         static int col; static readonly Dictionary<string, string[]> map = new Dictionary<string, string[]>();
 
         public static void Use(string code)
@@ -133,6 +134,84 @@ namespace AiDeck
 文件夹…|Folder…|資料夾…|フォルダー…|폴더…
 选一个文件夹放进来|Choose a folder to add|選一個資料夾放進來|追加するフォルダーを選択|추가할 폴더를 선택하세요
 找不到这个文件夹，可能已删除或搬走|This folder can't be found. It may have been deleted or moved|找不到這個資料夾，可能已刪除或搬走|フォルダーが見つかりません。削除または移動された可能性があります|폴더를 찾을 수 없습니다. 삭제되었거나 이동했을 수 있습니다
+新消息提醒|New message alerts|新訊息提醒|新着メッセージの通知|새 메시지 알림
+每分钟叫醒网页（试用）|Wake pages every minute (trial)|每分鐘喚醒網頁（試用）|毎分ページを起こす（試用）|매분 페이지 깨우기 (시험용)
+清空|Clear|清空|すべて削除|비우기
+图片|Picture|圖片|画像|이미지
+文件中转条|File shelf|檔案中轉條|ファイル一時置き場|파일 보관함
+正在放进来…|Adding…|正在放進來…|追加中…|추가하는 중…
+按住拖进聊天框；按 Ctrl 点可以多选；双击打开所在文件夹|Drag into a chat; Ctrl+click selects several; double-click opens the folder|按住拖進聊天框；按 Ctrl 點可以多選；按兩下開啟所在資料夾|チャットへドラッグ。Ctrl+クリックで複数選択、ダブルクリックでフォルダーを開く|채팅으로 끌기, Ctrl+클릭으로 여러 개 선택, 두 번 클릭하면 폴더 열기
+删除（放进回收站）|Delete (to the Recycle Bin)|刪除（放進資源回收筒）|削除（ごみ箱へ）|삭제 (휴지통으로)
+清空全部（放进回收站）|Clear all (to the Recycle Bin)|清空全部（放進資源回收筒）|すべて削除（ごみ箱へ）|모두 비우기 (휴지통으로)
+已清空 {0} 个文件，在回收站里还能找回|Cleared {0} files. They are in the Recycle Bin|已清空 {0} 個檔案，在資源回收筒裡還能找回|{0} 個のファイルを削除しました。ごみ箱から戻せます|파일 {0}개를 비웠습니다. 휴지통에서 되돌릴 수 있습니다
+有文件正在使用，没删掉|Some files are in use and were not deleted|有檔案正在使用，沒刪掉|使用中のファイルは削除できませんでした|사용 중인 파일은 삭제하지 못했습니다
+中转文件夹用不了：{0}|The shelf folder can't be used: {0}|中轉資料夾用不了：{0}|一時置き場のフォルダーを使えません：{0}|보관함 폴더를 사용할 수 없습니다: {0}
+没放进来：{0}|Not added: {0}|沒放進來：{0}|追加できませんでした：{0}|추가하지 못했습니다: {0}
+保存失败：{0}|Could not save: {0}|儲存失敗：{0}|保存できませんでした：{0}|저장하지 못했습니다: {0}
+还有文件没下载完，等一下再换|Files are still downloading. Try again in a moment|還有檔案沒下載完，等一下再換|ダウンロード中です。終わってから変更してください|다운로드가 끝난 뒤 다시 시도하세요
+以后放在 {0}|Files are now kept in {0}|以後放在 {0}|今後は {0} に置きます|이제 {0}에 보관합니다
+以后放在 {0}。有文件没搬过来，还在原来的文件夹|Files are now kept in {0}. Some could not be moved and are still in the old folder|以後放在 {0}。有檔案沒搬過來，還在原來的資料夾|今後は {0} に置きます。移動できなかったファイルは元のフォルダーにあります|이제 {0}에 보관합니다. 옮기지 못한 파일은 이전 폴더에 있습니다
+这张图片取不出来，可以先在网页里下载|This picture can't be taken from the page. Download it there first|這張圖片取不出來，可以先在網頁裡下載|この画像は取り出せません。先にページでダウンロードしてください|이 이미지를 가져올 수 없습니다. 먼저 페이지에서 다운로드하세요
+这个网页没接住，图片放在下面的中转条里了|This page didn't take it. The picture is on the shelf below|這個網頁沒接住，圖片放在下面的中轉條裡了|このページは受け取れませんでした。画像は下の一時置き場にあります|이 페이지가 받지 못했습니다. 이미지는 아래 보관함에 있습니다
+「{0}」没下载成功|""{0}"" was not downloaded|「{0}」沒下載成功|「{0}」をダウンロードできませんでした|""{0}""을(를) 다운로드하지 못했습니다
+打开所在文件夹|Open its folder|開啟所在資料夾|フォルダーを開く|폴더 열기
+另存到…|Save a copy…|另存到…|コピーを保存…|사본 저장…
+打开中转文件夹|Open the shelf folder|開啟中轉資料夾|一時置き場を開く|보관함 폴더 열기
+存放位置|Location|存放位置|保存場所|위치
+现在：{0}|Now: {0}|現在：{0}|現在：{0}|현재: {0}
+{0} 盘|Drive {0}|{0} 碟|{0} ドライブ|{0} 드라이브
+选文件夹…|Choose a folder…|選資料夾…|フォルダーを選択…|폴더 선택…
+中转文件放在哪里|Where to keep the files|中轉檔案放在哪裡|ファイルの保存場所|파일을 보관할 위치
+下载的文件放进中转条|Put downloads on the shelf|下載的檔案放進中轉條|ダウンロードを一時置き場に入れる|다운로드를 보관함에 넣기
+下载的文件放在这里，按住拖进聊天框就能发|Downloads land here. Drag one into a chat to send it|下載的檔案放在這裡，按住拖進聊天框就能發|ダウンロードしたファイルをチャットへドラッグ|다운로드한 파일을 채팅으로 끌어 보내세요
+还没有文件。在网页里点下载，或把文件拖到这里|No files yet. Download in a page or drop files here|還沒有檔案。在網頁裡點下載，或把檔案拖到這裡|まだありません。ページでダウンロードするか、ここにドロップ|아직 파일이 없습니다. 페이지에서 다운로드하거나 여기에 놓으세요
+分类和布局|Groups and layout|分類和佈局|グループとレイアウト|그룹과 레이아웃
+消息|Messages|訊息|メッセージ|메시지
+打开目录|Open folder|打開目錄|フォルダーを開く|폴더 열기
+当前|Latest|目前|最新|최신
+上一个|Previous|上一個|1つ前|이전
+更早 {0} 个|{0} older|更早 {0} 個|以前の {0} 件|이전 {0}개
+收起|Show less|收起|閉じる|접기
+显示中转条|Show the shelf|顯示中轉條|一時置き場を表示|보관함 표시
+打开中转条|Open the shelf|打開中轉條|一時置き場を開く|보관함 열기
+关闭中转条|Close the shelf|關閉中轉條|一時置き場を閉じる|보관함 닫기
+「{0}」在中转条里|""{0}"" is on the shelf|「{0}」在中轉條裡|「{0}」は一時置き場にあります|""{0}""이(가) 보관함에 있습니다
+更新说明|What's new|更新說明|更新内容|업데이트 안내
+AiDeck 已更新到 {0}|AiDeck was updated to {0}|AiDeck 已更新到 {0}|AiDeck を {0} に更新しました|AiDeck이(가) {0}(으)로 업데이트되었습니다
+多了什么，怎么用：|What is new and how to use it:|多了什麼，怎麼用：|新機能と使い方：|새로운 기능과 사용 방법:
+知道了|Got it|知道了|OK|확인
+完整更新日志|Full changelog|完整更新日誌|すべての更新履歴|전체 업데이트 기록
+想再看，点右上角 ☰ → 更新说明。|To see it again: ☰ → What's new.|想再看，點右上角 ☰ → 更新說明。|もう一度見るには ☰ → 更新内容。|다시 보려면 ☰ → 업데이트 안내.
+正在用的那一格会亮起来|The window in use lights up|正在用的那一格會亮起來|使用中のウィンドウが光ります|사용 중인 창이 강조됩니다
+标题变色、亮起边框，一眼知道字会打到哪里。|Its title and border are highlighted, so you know where your typing goes.|標題變色、亮起邊框，一眼知道字會打到哪裡。|タイトルと枠の色が変わり、入力先がひと目で分かります。|제목과 테두리 색이 바뀌어 입력할 창을 바로 알 수 있습니다.
+不用设置，点一下哪一格，哪一格就亮。|Nothing to set up. Click a window and it lights up.|不用設定，點一下哪一格，哪一格就亮。|設定は不要です。クリックしたウィンドウが光ります。|설정할 필요 없이 클릭한 창이 강조됩니다.
+网页里下载的文件，会出现在窗口最下面。|Files you download in a page appear at the bottom of the window.|網頁裡下載的檔案，會出現在視窗最下面。|ページでダウンロードしたファイルが、ウィンドウの一番下に表示されます。|페이지에서 다운로드한 파일이 창 맨 아래에 나타납니다.
+1. 在网页里点下载\n2. 按住中转条里的文件，拖进任何一格的聊天框\n3. × 删除一个，“清空”删除全部，都在回收站里\n关闭点它最右边的箭头，再打开点右上角的中转条按钮。换存放的盘：⋯ → 存放位置。|1. Click download in a page\n2. Drag the file from the shelf into any chat\n3. × deletes one, Clear deletes all; both go to the Recycle Bin\nClose the shelf with the arrow at its right end and open it with the shelf button at the top right. To use another drive: ⋯ → Location.|1. 在網頁裡點下載\n2. 按住中轉條裡的檔案，拖進任何一格的聊天框\n3. × 刪除一個，「清空」刪除全部，都在資源回收筒裡\n關閉點它最右邊的箭頭，再打開點右上角的中轉條按鈕。換存放的碟：⋯ → 存放位置。|1. ページでダウンロードをクリック\n2. ファイルを好きなチャットへドラッグ\n3. × で1件、「すべて削除」で全件をごみ箱へ\n右端の矢印で閉じ、右上のボタンで開きます。保存先の変更：⋯ → 保存場所。|1. 페이지에서 다운로드 클릭\n2. 보관함의 파일을 원하는 채팅으로 끌기\n3. ×는 하나, ""비우기""는 모두 휴지통으로 이동\n오른쪽 끝 화살표로 닫고 오른쪽 위 버튼으로 엽니다. 드라이브 변경: ⋯ → 위치.
+图片直接拖给另一个 AI|Drag pictures to another AI|圖片直接拖給另一個 AI|画像を別の AI へドラッグ|이미지를 다른 AI로 끌기
+不用先存到电脑里。|No need to save them first.|不用先存到電腦裡。|保存する必要はありません。|먼저 저장할 필요가 없습니다.
+按住一个网页里的图片，拖到另一个网页的聊天框里松手。|Hold a picture in one page and drop it on the chat box of another.|按住一個網頁裡的圖片，拖到另一個網頁的聊天框裡放開。|ページの画像をつかみ、別のページのチャット欄で離します。|페이지의 이미지를 잡아 다른 페이지의 채팅 상자에 놓으세요.
+没在看的 AI 网页来了消息，格子上出现红点，分类上的红色数字是有几格。|A red dot marks a page with a new message; the red number on a group counts such windows.|沒在看的 AI 網頁來了訊息，格子上出現紅點，分類上的紅色數字是有幾格。|見ていないページに新着があると赤い点が付きます。グループの赤い数字はその数です。|보고 있지 않은 페이지에 새 메시지가 오면 빨간 점이 나타납니다. 그룹의 빨간 숫자는 그런 창의 수입니다.
+鼠标移到那一格，红点就消失。不想要：☰ → 消息 → 新消息提醒。|Move the mouse over the window to clear it. To turn it off: ☰ → Messages → New message alerts.|滑鼠移到那一格，紅點就消失。不想要：☰ → 訊息 → 新訊息提醒。|マウスを重ねると消えます。オフにするには ☰ → メッセージ → 新着メッセージの通知。|마우스를 올리면 사라집니다. 끄려면 ☰ → 메시지 → 새 메시지 알림.
+可以放文件夹了|Folders too|可以放資料夾了|フォルダーも置けます|폴더도 넣을 수 있습니다
+多了“其他”分类，放文件夹和不是 AI 的软件。|A new ""Other"" group holds folders and programs that are not AI.|多了「其他」分類，放資料夾和不是 AI 的軟體。|「その他」グループに、フォルダーや AI 以外のアプリを置けます。|""기타"" 그룹에 폴더와 AI가 아닌 프로그램을 넣을 수 있습니다.
+把文件夹直接拖进来，或点 ＋ → 文件夹。里面的文件可以拖进聊天框。|Drag a folder in, or click ＋ → Folder. Files in it can be dragged into a chat.|把資料夾直接拖進來，或點 ＋ → 資料夾。裡面的檔案可以拖進聊天框。|フォルダーをドラッグするか ＋ → フォルダー。中のファイルはチャットへドラッグできます。|폴더를 끌어다 놓거나 ＋ → 폴더를 클릭하세요. 안의 파일은 채팅으로 끌 수 있습니다.
+额度更准|Better limits|額度更準|残量がより正確に|더 정확한 한도
+Claude 显示下次重置时间；Antigravity 的 Gemini 和 Claude/GPT 分开显示。|Claude shows its next reset; Antigravity shows Gemini and Claude/GPT apart.|Claude 顯示下次重置時間；Antigravity 的 Gemini 和 Claude/GPT 分開顯示。|Claude は次のリセット時刻を表示し、Antigravity は Gemini と Claude/GPT を分けて表示します。|Claude는 다음 초기화 시간을 표시하고, Antigravity는 Gemini와 Claude/GPT를 나누어 표시합니다.
+软件的额度要登录一次才有。登错了账号：点那一格的 ⋯ → 换额度账号。|A desktop app needs one sign-in for its limit. Wrong account? Use ⋯ on its window and change the account.|軟體的額度要登入一次才有。登錯了帳號：點那一格的 ⋯ → 換額度帳號。|デスクトップアプリの残量には一度ログインが必要です。アカウントの変更はそのウィンドウの ⋯ から。|데스크톱 앱의 한도를 보려면 한 번 로그인해야 합니다. 계정 변경은 해당 창의 ⋯에서 할 수 있습니다.
+新|New|新|新着|새 기능
+断线后自动补上|Catches up by itself|斷線後自動補上|切断後に自動で追いつく|연결이 끊긴 뒤 자동으로 따라잡기
+电脑睡醒或断网恢复后，网页会自己刷新，把漏掉的消息补上。|After sleep or a lost connection, pages reload by themselves and fetch what they missed.|電腦睡醒或斷網恢復後，網頁會自己重新整理，把漏掉的訊息補上。|スリープや切断から戻ると、ページが自動で再読み込みし、見逃した分を取得します。|절전이나 연결 끊김에서 돌아오면 페이지가 스스로 새로 고쳐 놓친 메시지를 가져옵니다.
+不用操作。等你一分钟没动那一格、没有打了一半的字，才会刷新。还是觉得慢：☰ → 消息 → 每分钟叫醒网页（试用）。|Nothing to do. It waits until you have not used the window for a minute and no text is half typed. Still slow? ☰ → Messages → Wake pages every minute (trial).|不用操作。等你一分鐘沒動那一格、沒有打了一半的字，才會重新整理。還是覺得慢：☰ → 訊息 → 每分鐘喚醒網頁（試用）。|操作は不要です。1分間使っておらず、入力途中の文字がないときだけ再読み込みします。まだ遅い場合は ☰ → メッセージ → 毎分ページを起こす（試用）。|할 일은 없습니다. 1분 동안 쓰지 않았고 입력 중인 글이 없을 때만 새로 고칩니다. 그래도 느리면 ☰ → 메시지 → 매분 페이지 깨우기 (시험용).
+彩色额度条|Coloured limit bars|彩色額度條|色分けされた残量バー|색으로 보는 한도
+每一格顶部显示还剩多少：绿色充足，橙色剩 40% 以下，红色剩 15% 以下。|The top of each window shows what is left: green is plenty, amber is 40% or less, red is 15% or less.|每一格頂部顯示還剩多少：綠色充足，橙色剩 40% 以下，紅色剩 15% 以下。|各ウィンドウの上部に残量を表示します。緑は十分、橙は40%以下、赤は15%以下です。|각 창 위에 남은 양을 표시합니다. 초록은 충분, 주황은 40% 이하, 빨강은 15% 이하입니다.
+鼠标放上去看全部和重置时间；点一下马上更新。多久更新一次：☰ → 额度更新间隔。|Hover to see all limits and reset times; click to refresh. How often: see the interval in ☰.|滑鼠放上去看全部和重置時間；點一下馬上更新。多久更新一次：☰ → 額度更新間隔。|マウスを重ねるとすべての残量とリセット時刻を表示、クリックで更新します。更新間隔は ☰ で変更できます。|마우스를 올리면 모든 한도와 초기화 시간이 보이고, 클릭하면 새로 고칩니다. 간격은 ☰에서 바꿀 수 있습니다.
+在软件里更新|Update inside the app|在軟體裡更新|アプリ内で更新|앱에서 바로 업데이트
+有新版本会提示，布局和登录都保留。|AiDeck tells you about new versions. Your layout and logins stay.|有新版本會提示，佈局和登入都保留。|新しいバージョンをお知らせします。配置とログインはそのままです。|새 버전을 알려 줍니다. 배치와 로그인은 그대로 유지됩니다.
+☰ → 检查更新 → 现在更新，会自动下载、安装、重新打开。|☰ → Check for updates → Update now. It downloads, installs and opens again by itself.|☰ → 檢查更新 → 現在更新，會自動下載、安裝、重新打開。|☰ → 更新を確認 → 今すぐ更新。ダウンロード、インストール、再起動まで自動です。|☰ → 업데이트 확인 → 지금 업데이트. 다운로드, 설치, 다시 열기까지 자동입니다.
+其他小改进|Smaller improvements|其他小改進|その他の改善|그 밖의 개선
+窗口大小和位置拖完马上保存；切到别的分类，网页也照常收消息；桌面软件拖出去再放回来，不用重新登录额度。|Window size and position are saved right away; pages keep receiving messages while another group is shown; a desktop app dragged out and back keeps its quota sign-in.|視窗大小和位置拖完馬上儲存；切到別的分類，網頁也照常收訊息；桌面軟體拖出去再放回來，不用重新登入額度。|ウィンドウの大きさと位置をすぐに保存。別のグループを表示中もページは受信を続けます。デスクトップアプリを出し入れしても残量のログインは保たれます。|창 크기와 위치를 바로 저장합니다. 다른 그룹을 보는 동안에도 페이지가 메시지를 계속 받습니다. 데스크톱 앱을 꺼냈다 다시 넣어도 한도 로그인이 유지됩니다.
+都是自动的，不用设置。|All automatic, nothing to set up.|都是自動的，不用設定。|すべて自動で、設定は不要です。|모두 자동이며 설정할 필요가 없습니다.
+每次更新后自动出现一次，写明最近几版的全部功能和用法，新的标着“新”。|Shown once after every update, with everything from the recent versions and how to use it. New things are marked.|每次更新後自動出現一次，寫明最近幾版的全部功能和用法，新的標著「新」。|更新のたびに一度表示し、最近のバージョンの全機能と使い方を載せます。新しいものには印が付きます。|업데이트할 때마다 한 번 나타나 최근 버전의 모든 기능과 사용 방법을 보여 줍니다. 새로운 것은 표시됩니다.
 编程|Coding|程式開發|開発|코딩
 全部|All|全部|すべて|전체
 电脑上的 AI 软件（正在查找…）|AI apps on this PC (searching…)|電腦上的 AI 軟體（正在尋找…）|この PC の AI アプリ（検索中…）|이 PC의 AI 앱 (찾는 중…)

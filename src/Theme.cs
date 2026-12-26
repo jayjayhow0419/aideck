@@ -9,7 +9,9 @@ namespace AiDeck
     static class Theme
     {
         public static bool Dark;
-        public static Color Back, Card, Hover, Line, Text, Dim, Accent;
+        public static Color Back, Card, Hover, Line, Text, Dim, Accent, Soft;      // Soft = a hint of the accent, for what is in use
+        public static Color Shelf, ShelfCard, ShelfHover, ShelfLine;                 // the file shelf has a colour of its own
+        public static Color Ink;   // titles on the shelf
         public const string FontName = "Microsoft YaHei UI";
         public static readonly ToolStripRenderer Menu = new MenuRenderer();
 
@@ -19,8 +21,9 @@ namespace AiDeck
             try { var v = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 0); Dark = !(v is int) || (int)v == 0; }
             catch (Exception e) when (e is System.Security.SecurityException || e is System.IO.IOException) { }
             if (mode == "dark") Dark = true; else if (mode == "light") Dark = false;
-            if (Dark) { Back = C("#15161A"); Card = C("#202228"); Hover = C("#2D3038"); Line = C("#31343D"); Text = C("#ECEDF1"); Dim = C("#9A9EAA"); Accent = C("#7C8CFF"); }
-            else { Back = C("#E9EBF0"); Card = C("#FFFFFF"); Hover = C("#E3E6EE"); Line = C("#D3D7E0"); Text = C("#1C1E24"); Dim = C("#646A78"); Accent = C("#4B5CE0"); }
+            if (Dark) { Back = C("#131418"); Card = C("#1F2127"); Hover = C("#2D3038"); Line = C("#30333C"); Text = C("#ECEDF1"); Dim = C("#9A9EAA"); Accent = C("#8492FF"); Soft = C("#272B45"); Shelf = C("#0F2A2C"); ShelfCard = C("#1B3D40"); ShelfHover = C("#275256"); ShelfLine = C("#2C5B5F"); }
+            else { Back = C("#ECEFF5"); Card = C("#FFFFFF"); Hover = C("#E0E4ED"); Line = C("#D8DDE7"); Text = C("#1C1E24"); Dim = C("#626978"); Accent = C("#4B5CE0"); Soft = C("#EDF0FF"); Shelf = C("#D3EFEC"); ShelfCard = C("#FFFFFF"); ShelfHover = C("#EAF9F7"); ShelfLine = C("#9FD3CD"); }
+            Ink = C(Dark ? "#6FD8CC" : "#0B6B62");
         }
         public static Color C(string s) { try { return ColorTranslator.FromHtml(s); } catch (Exception) { return Color.Gray; } }
 

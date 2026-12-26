@@ -25,6 +25,9 @@ namespace AiDeck
         static readonly Regex Not = new Regex("uninstall|卸载|官网|website|帮助|help|手册|readme|updater|修复|setup|安装", RegexOptions.IgnoreCase);
         public static bool IsAi(string name) => Known.IsMatch(name.Trim()) && !Not.IsMatch(name);
 
+        /// <summary>One of the chat sites in the list: only there new text means a new message.</summary>
+        public static bool IsChat(string url) { var h = Store.Host(url); return h != "" && Web.Any(w => w != null && Store.Host(w[1]) == h); }
+
         public static List<Found> Apps;   // null while still looking
 
         public static void Look()
