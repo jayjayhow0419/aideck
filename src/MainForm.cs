@@ -64,8 +64,8 @@ namespace AiDeck
                 p.DragLeave += (s, e) => { urlOver = false; Canvas.Invalidate(); bar.Invalidate(); };
                 p.DragDrop += (s, e) => { urlOver = false; Canvas.Invalidate(); bar.Invalidate(); if (Carrying) { PictureToShelf(picture); return; } var many = ForShelf(e.Data, s == shelf); if (many != null) { Later(() => shelf.Take(many)); return; } if (s == shelf) return; var d = Dropped(e.Data); Later(() => { if (d.Item1 != null) AddUrlDropped(d.Item1); else if (d.Item2 != null) AddProgram(d.Item2); }); };
             }
-            foreach (var i in State.Items) tiles.Add(Make(i));
-            tick.Tick += (s, e) => { if (DateTime.Now > lastTick.AddSeconds(60)) { gone = lastTick; if (System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable()) Back(); } lastTick = DateTime.Now; if (DateTime.Now > nextLook) LookForUpdate(false); if (tiles.Any(t => !t.Item.IsWeb)) { history.Enqueue(new HashSet<IntPtr>(Native.AppWindows())); if (history.Count > 8) history.Dequeue(); } foreach (var t in tiles.ToArray()) t.Tick(); LookInUse(); if (DateTime.Now > nextShelf) { nextShelf = DateTime.Now.AddSeconds(shelf.Coming.Count > 0 ? 1 : shelf.Visible ? 2 : 6); shelf.Reload(); } foreach (var t in tiles.OfType<AppTile>().Where(t => t.IdleSince < DateTime.Now.AddSeconds(-10) && !t.OnScreen).ToArray()) Merge(t); }; save.Tick += (s, e) => SaveNow(); follow.Tick += (s, e) => FollowDrag();
+            foreach (var i in State.Items) { if (i.Tint < 1 || i.Tint > Theme.Tints.Length) i.Tint = Theme.NextTint(State.Items.Select(o => o.Tint)); tiles.Add(Make(i)); }
+            tick.Tick += (s, e) => { if (DateTime.Now > lastTick.AddSeconds(60)) { gone = lastTick; if (System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable()) Back(); } lastTick = DateTime.Now; if (DateTime.Now > nextLook) LookForUpdate(false); if (tiles.Any(t => !t.Item.IsWeb)) { history.Enqueue(new HashSet<IntPtr>(Native.AppWindows())); if (history.Count > 8) history.Dequeue(); } foreach (var t in tiles.ToArray()) t.Tick(); LookInUse(); if (DateTime.Now > nextShelf) { nextShelf = DateTime.Now.AddSeconds(shelf.Coming.Count > 0 || (apps != null && apps.Busy) ? 1 : shelf.Visible ? 2 : 6); shelf.Reload(); WatchApps(); } foreach (var t in tiles.OfType<AppTile>().Where(t => t.IdleSince < DateTime.Now.AddSeconds(-10) && !t.OnScreen).ToArray()) Merge(t); }; save.Tick += (s, e) => SaveNow(); follow.Tick += (s, e) => FollowDrag();
             hookProc = OnWinEvent; SystemEvents.UserPreferenceChanged += SystemThemeChanged; SystemEvents.PowerModeChanged += PowerChanged; System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged += NetworkChanged;
             Shown += (s, e) =>
             {
@@ -75,7 +75,7 @@ namespace AiDeck
             };
         }
         Tile Make(Item i) => i.IsWeb ? (Tile)new WebTile(i, this) : new AppTile(i, this);
-        void Fonts() { fText?.Dispose(); fBold?.Dispose(); fIcon?.Dispose(); fSmall?.Dispose(); fSmall = new Font(Theme.FontName, 11f * Scale, GraphicsUnit.Pixel); fText = new Font(Theme.FontName, 12f * Scale, GraphicsUnit.Pixel); fBold = new Font(Theme.FontName, 12.5f * Scale, FontStyle.Bold, GraphicsUnit.Pixel); fIcon = new Font(Theme.FontName, 15f * Scale, GraphicsUnit.Pixel); }
+        void Fonts() { fText?.Dispose(); fBold?.Dispose(); fName?.Dispose(); fName = new Font(Theme.FontName, 16.5f * Scale, FontStyle.Bold, GraphicsUnit.Pixel); fIcon?.Dispose(); fSmall?.Dispose(); fSmall = new Font(Theme.FontName, 11f * Scale, GraphicsUnit.Pixel); fText = new Font(Theme.FontName, 12f * Scale, GraphicsUnit.Pixel); fBold = new Font(Theme.FontName, 12.5f * Scale, FontStyle.Bold, GraphicsUnit.Pixel); fIcon = new Font(Theme.FontName, 15f * Scale, GraphicsUnit.Pixel); }
 
         // ---------- shared helpers ----------
         public void Later(Action a) { if (!IsDisposed && IsHandleCreated) BeginInvoke(a); }
@@ -117,10 +117,17 @@ namespace AiDeck
             foreach (var t in tiles)
             {
                 Rectangle r; bool on = layout.Tiles.TryGetValue(t.Item.Id, out r);
-                if (on) { t.Bounds = r; int h = S(Head); t.Body = new Rectangle(r.X + 1, r.Y + h, Math.Max(1, r.Width - 2), Math.Max(1, r.Height - h - 1)); }
+                if (on) Shape(t, r);
                 t.Place(on && !Minimized);
             }
+            if (nameBox != null) { if (tiles.Contains(naming) && layout.Tiles.ContainsKey(naming.Item.Id)) nameBox.Bounds = NameSpot(naming); else nameBox.Finish(true); }
             Canvas.Invalidate(); bar.Invalidate();
+        }
+        /// <summary>A narrow window shows its allowance in a row of its own, so that neither the name nor the numbers are cut off.</summary>
+        void Shape(Tile t, Rectangle r)
+        {
+            int f = S(2); t.Bounds = r; t.TwoRows = t.Provider != null && r.Width < S(620); t.HeadH = S(t.TwoRows ? Head + 26 : Head);
+            t.Body = new Rectangle(r.X + f, r.Y + t.HeadH, Math.Max(1, r.Width - f * 2), Math.Max(1, r.Height - t.HeadH - f));
         }
         bool InView(Tile t) => State.View == "all" || t.Item.Cat == State.View;
         void PlaceApps() { foreach (var t in tiles.OfType<AppTile>()) if (t.Shown && t.Hwnd != MovingWindow) t.Place(!Minimized); }
@@ -269,7 +276,7 @@ Action<string> read = u => Later(() =>
         Tile AddItem(Item i)
         {
             if (State.Cats.All(c => c.Id != i.Cat)) i.Cat = State.Cats[0].Id;
-            State.Programs.RemoveAll(p => p.Id == i.Id); var t = Make(i); Usage u; if (lastUsage.TryGetValue(i.Id, out u)) t.Recall(u); tiles.Add(t); SetBig(null); if (State.View != "all") State.View = i.Cat;
+            if (i.Tint == 0) i.Tint = Theme.NextTint(tiles.Select(o => o.Item.Tint)); State.Programs.RemoveAll(p => p.Id == i.Id); var t = Make(i); Usage u; if (lastUsage.TryGetValue(i.Id, out u)) t.Recall(u); tiles.Add(t); SetBig(null); if (State.View != "all") State.View = i.Cat;
             SaveNow(); Relayout(); return t;
         }
         string FreshName(string n) { if (tiles.All(t => t.Item.Name != n)) return n; for (int i = 2; ; i++) if (tiles.All(t => t.Item.Name != n + " " + i)) return n + " " + i; }
@@ -387,6 +394,25 @@ Action<string> read = u => Later(() =>
             var name = ShelfFiles.PictureName(p.Src, k[0], L.T("图片")); if (!await t.Give(b, name, k[1], x, y) && shelf.Put(name, b) != null) toast.Say("这个网页没接住，图片放在下面的中转条里了");
         }
         async void PictureToShelf(Picture p) { var b = await p.Data; var k = ShelfFiles.Picture(b); if (k == null) toast.Say("这张图片取不出来，可以先在网页里下载"); else shelf.Put(ShelfFiles.PictureName(p.Src, k[0], L.T("图片")), b); }
+        // ---------- downloads of the docked desktop programs ----------
+        AppDownloads apps;
+        void WatchApps()
+        {
+            bool want = !State.NoShelfDownloads && tiles.OfType<AppTile>().Any(IsAiApp); if (want == (apps != null)) { apps?.Look(); return; }
+            if (!want) { apps.Dispose(); apps = null; return; }
+            var dir = AppDownloads.Folder(); if (Directory.Exists(dir) && !string.Equals(dir.TrimEnd('\\'), shelf.Dir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) apps = new AppDownloads(dir, AiAppInUse, FromApp, this);
+        }
+        static bool IsAiApp(AppTile t) => t.Alive && !Folders.Is(t.Item) && !AppTile.IsConsole(t.Item.Exe) && (t.Provider != null || Catalog.IsAi(t.Item.Name) || Catalog.IsAi(Path.GetFileNameWithoutExtension(t.Item.Exe)));
+        /// <summary>A docked AI program, or a dialog of it, has the keyboard. One that was dragged out is no tile any more, so its downloads stay as they are.</summary>
+        bool AiAppInUse() { var h = Native.GetForegroundWindow(); if (h == IntPtr.Zero || closing) return false; var pid = Native.Pid(h); return tiles.OfType<AppTile>().Any(t => IsAiApp(t) && (t.Hwnd == h || Native.Pid(t.Hwnd) == pid)); }
+        void FromApp(string path)
+        {
+            shelf.Fetch(path, to => toast.Say(L.F("「{0}」在中转条里", Path.GetFileName(to)), "放回下载文件夹", () =>
+            {
+                try { File.Move(to, ShelfFiles.Free(Path.GetDirectoryName(path), Path.GetFileName(path))); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { toast.Say(L.F("保存失败：{0}", e.Message)); }
+                shelf.Reload();
+            }, 8000));
+        }
         public void Download(object s, CoreWebView2DownloadStartingEventArgs e)
         {
             if (State.NoShelfDownloads || closing) return; var c = shelf.Expect(Path.GetFileName(e.ResultFilePath)); if (c == null) return;
@@ -446,8 +472,8 @@ Action<string> read = u => Later(() =>
 
         // ---------- canvas painting ----------
         Tile hoverTile; string hoverPart = "";
-        Rectangle BtnMore(Tile t) => new Rectangle(t.Bounds.Right - S(32), t.Bounds.Y + S(4), S(26), S(24));
-        Rectangle BtnBig(Tile t) => new Rectangle(t.Bounds.Right - S(58), t.Bounds.Y + S(4), S(26), S(24));
+        Rectangle BtnMore(Tile t) => new Rectangle(t.Bounds.Right - S(32), t.Bounds.Y + S(8), S(26), S(24));
+        Rectangle BtnBig(Tile t) => new Rectangle(t.Bounds.Right - S(58), t.Bounds.Y + S(8), S(26), S(24));
         Rectangle ActionBox(Tile t) { int w = S(110), h = S(32); return new Rectangle(t.Body.X + (t.Body.Width - w) / 2, t.Body.Y + t.Body.Height / 2 + S(10), w, h); }
         const TextFormatFlags Left = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
         const TextFormatFlags Mid = TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix;
@@ -470,23 +496,26 @@ Action<string> read = u => Later(() =>
             {
                 Theme.Stroke(g, Rectangle.Inflate(Canvas.ClientRectangle, -S(3), -S(3)), S(12), Theme.Accent, S(3));
             }
-            if (dragTile != null && dragOver != null) Theme.Stroke(g, dragOver.Bounds, S(9), Theme.Accent, S(3));
         }
         static readonly Color NewRed = Color.FromArgb(0xE5, 0x48, 0x4D);
-        const int Head = 32; Tile inUse;
+        const int Head = 40; Font fName; Tile inUse;
         /// <summary>Marks the window that is being typed in.</summary>
         public void LookInUse() { var t = tiles.FirstOrDefault(x => x.Shown && x.InUse); if (t == inUse) return; if (inUse != null) Repaint(inUse); inUse = t; if (t != null) Repaint(t); }
         void PaintTile(Graphics g, Tile t)
         {
-            var r = t.Bounds; var c = Theme.C(Cat(t.Item.Cat).Color); int h = S(Head); bool use = t == inUse;
-            Theme.Fill(g, r, S(10), Theme.Card); if (use) { var clip = g.Save(); g.SetClip(new Rectangle(r.X, r.Y, r.Width, h)); Theme.Fill(g, r, S(10), Theme.Soft); g.Restore(clip); }
-            using (var line = new Pen(Theme.Line)) g.DrawLine(line, r.X + 1, r.Y + h - 1, r.Right - 2, r.Y + h - 1);
-            Theme.Stroke(g, new Rectangle(r.X, r.Y, r.Width - 1, r.Height - 1), S(10), use ? Theme.Accent : Theme.Line, use ? Math.Max(1.4f, 1.4f * Scale) : 1);
-            int x = r.X + S(11); var ic = new Rectangle(x, r.Y + (h - S(18)) / 2, S(18), S(18));
-            if (t.Icon != null) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(t.Icon, ic); } else using (var b = new SolidBrush(c)) g.FillEllipse(b, new Rectangle(x + S(4), r.Y + (h - S(10)) / 2, S(10), S(10)));
-            if (t.Fresh) using (var ring = new SolidBrush(use ? Theme.Soft : Theme.Card)) using (var red = new SolidBrush(NewRed)) { g.FillEllipse(ring, ic.Right - S(6), ic.Y - S(4), S(11), S(11)); g.FillEllipse(red, ic.Right - S(5), ic.Y - S(3), S(9), S(9)); }
-            x = ic.Right + S(7); int right = BtnBig(t).X - S(6);
-            var u = t.Usage; int nameW = Wide(g, t.Item.Name, fBold); t.QuotaRect = Rectangle.Empty; List<List<Chip>> ways;
+            var r = t.Bounds; int h = S(Head), hh = Math.Max(h, t.HeadH); bool use = t == inUse, from = dragTile == t, onto = dragTile != null && dragOver == t;
+            // 每一格一个颜色：平时是淡色标题，正在用的那一格是实色
+            var c = Theme.Tint(t.Item.Tint); var bar = onto || use ? c : Theme.Mix(Theme.Card, c, Theme.Dark ? 0.36 : 0.17); var ink = onto || use ? Color.White : Theme.Dark ? Theme.Mix(c, Color.White, 0.68) : Theme.Mix(c, Color.Black, 0.22); var soft = onto || use ? Color.White : Theme.Mix(ink, bar, 0.25);
+            if (from) { bar = Theme.Mix(bar, Theme.Back, 0.55); ink = Theme.Mix(ink, Theme.Back, 0.35); }
+            Theme.Fill(g, r, S(10), Theme.Card); var clip = g.Save(); g.SetClip(new Rectangle(r.X, r.Y, r.Width, hh)); Theme.Fill(g, r, S(10), bar); g.Restore(clip);
+            { int e2 = S(2); var edge = use || onto ? c : Theme.Mix(Theme.Card, c, Theme.Dark ? 0.6 : 0.42); Theme.Stroke(g, new Rectangle(r.X + e2 / 2, r.Y + e2 / 2, r.Width - e2, r.Height - e2), S(9), edge, e2); }
+            int x = r.X + S(10); var ic = new Rectangle(x, r.Y + (h - S(20)) / 2, S(20), S(20)); if (use || onto) Theme.Fill(g, Rectangle.Inflate(ic, S(2), S(2)), S(6), Color.White);
+            if (t.Icon != null) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(t.Icon, ic); } else using (var b = new SolidBrush(c)) g.FillEllipse(b, new Rectangle(x + S(4), r.Y + (h - S(12)) / 2, S(12), S(12)));
+            if (t.Fresh) using (var ring = new SolidBrush(bar)) using (var red = new SolidBrush(NewRed)) { g.FillEllipse(ring, ic.Right - S(6), ic.Y - S(5), S(13), S(13)); g.FillEllipse(red, ic.Right - S(5), ic.Y - S(4), S(11), S(11)); }
+            x = ic.Right + S(9);
+            t.NameRect = Rectangle.Empty; if (from || onto) { TextRenderer.DrawText(g, from ? L.F("正在移动「{0}」", t.Item.Name) : L.F("松手，和「{0}」互换位置", t.Item.Name), fBold, new Rectangle(x, r.Y, r.Right - S(8) - x, h), ink, Left); t.QuotaRect = Rectangle.Empty; return; }
+            int right = BtnBig(t).X - S(5);
+            var u = t.Usage; int nameW = Wide(g, t.Item.Name, fName); t.QuotaRect = Rectangle.Empty; List<List<Chip>> ways;
             Func<bool, string[], List<List<Chip>>> say = (accent, q) => q.Select(z => new List<Chip> { new Chip { Label = L.T(z), Accent = accent } }).ToList();
             if (t.Asked) ways = say(false, new[] { "正在读额度…" });
             else if (u != null && (u.Tightest != null || u.Extra != "" || u.Count != "")) ways = QuotaBar.Ways(u, DateTime.Now);
@@ -494,16 +523,25 @@ Action<string> read = u => Later(() =>
             else if (!t.Readable) ways = t.Item.IsWeb ? say(false, new[] { "点这里设置额度", "设置额度" }) : say(false, new[] { "没有额度信息" });
             else if (t.NeedsSignIn || (u != null && u.Error == "login")) ways = say(true, new[] { "登录后显示额度", "登录看额度" });
             else ways = u == null ? say(false, new[] { "正在读额度…" }) : say(false, new[] { "额度读不到，点击重试", "额度读不到" });
-            int room = right - x - Math.Min(nameW, S(64)) - S(12); var way = ways.FirstOrDefault(q => QuotaBar.Width(g, q, fSmall, fBold, Scale) <= room);
-            if (way != null) { t.QuotaRect = QuotaBar.Paint(g, way, right, r.Y, h, fSmall, fBold, Scale, hoverTile == t && hoverPart == "quota"); right = t.QuotaRect.X - S(8); }
-            TextRenderer.DrawText(g, t.Item.Name, fBold, new Rectangle(x, r.Y, Math.Max(0, Math.Min(nameW + S(4), right - x)), h), Theme.Text, Left);
-            if (hoverTile == t && hoverPart == "more") Theme.Fill(g, BtnMore(t), S(6), Theme.Hover);
-            using (var b = new SolidBrush(Theme.Dim)) for (int i = -1; i <= 1; i++) { var m = BtnMore(t); g.FillEllipse(b, m.X + m.Width / 2f + i * S(5) - S(1.5), m.Y + m.Height / 2f - S(1.5), S(3), S(3)); }
+            // 额度永远显示完整：格子宽就大一点，窄就小一点，再窄就单独占一行
+            { int room = t.TwoRows ? r.Width - S(20) : right - x - Math.Min(nameW, S(220)) - S(12); List<Chip> way; double z; Func<List<Chip>, double, double> wide = (w, k) => QuotaBar.Width(g, w, QuotaBar.At(11 * Scale * k, false), QuotaBar.At(12.5 * Scale * k, true), (float)(Scale * k));
+              if (QuotaBar.Fit(ways, room, QuotaBar.Best(r.Width / Scale), wide, out way, out z))
+              {
+                  int end = t.TwoRows ? r.X + S(10) + (int)Math.Ceiling(wide(way, z)) : right; t.QuotaRect = QuotaBar.Paint(g, way, end, t.TwoRows ? r.Y + h - S(5) : r.Y, t.TwoRows ? hh - h + S(1) : h, QuotaBar.At(11 * Scale * z, false), QuotaBar.At(12.5 * Scale * z, true), (float)(Scale * z), hoverTile == t && hoverPart == "quota"); if (!t.TwoRows) right = t.QuotaRect.X - S(8);
+              } }
+            if (t == naming) { var spot = NameSpot(t); spot = Rectangle.Inflate(new Rectangle(spot.X, r.Y + S(6), spot.Width, h - S(12)), S(4), 0); Theme.Fill(g, spot, S(6), Theme.Card); Theme.Stroke(g, spot, S(6), use ? Color.White : c, S(1.5)); }
+            else
+            {
+                var name = new Rectangle(x, r.Y, Math.Max(0, Math.Min(nameW + S(4), right - x)), h); t.NameRect = new Rectangle(name.X - S(4), r.Y + S(6), Math.Min(Math.Max(name.Width, S(36)) + S(4), Math.Max(0, right - x) + S(4)), h - S(12));
+                if (hoverTile == t && hoverPart == "name") Theme.Fill(g, t.NameRect, S(6), Theme.Mix(bar, use ? Color.White : c, 0.2)); TextRenderer.DrawText(g, t.Item.Name, fName, name, ink, Left);
+            }
+            if (hoverTile == t && hoverPart == "more") Theme.Fill(g, BtnMore(t), S(6), Theme.Mix(bar, use ? Color.White : c, 0.2));
+            using (var b = new SolidBrush(soft)) for (int i = -1; i <= 1; i++) { var m = BtnMore(t); g.FillEllipse(b, m.X + m.Width / 2f + i * S(5) - S(1.5), m.Y + m.Height / 2f - S(1.5), S(3), S(3)); }
             {
                 // 放大：两个角朝外；缩回：两个角朝里
-                var m = BtnBig(t); bool hot = hoverTile == t && hoverPart == "big"; if (hot) Theme.Fill(g, m, S(6), Theme.Hover);
+                var m = BtnBig(t); bool hot = hoverTile == t && hoverPart == "big"; if (hot) Theme.Fill(g, m, S(6), Theme.Mix(bar, use ? Color.White : c, 0.2));
                 float cx = m.X + m.Width / 2f, cy = m.Y + m.Height / 2f, a = S(5), n = S(1.5), l = S(4);
-                using (var p = new Pen(hot ? Theme.Text : Theme.Dim, Math.Max(1.4f, 1.5f * Scale)))
+                using (var p = new Pen(soft, Math.Max(1.4f, 1.5f * Scale)))
                     if (big != t) { g.DrawLines(p, new[] { new PointF(cx + a - l, cy - a), new PointF(cx + a, cy - a), new PointF(cx + a, cy - a + l) }); g.DrawLine(p, cx + a, cy - a, cx + n, cy - n); g.DrawLines(p, new[] { new PointF(cx - a + l, cy + a), new PointF(cx - a, cy + a), new PointF(cx - a, cy + a - l) }); g.DrawLine(p, cx - a, cy + a, cx - n, cy + n); }
                     else { g.DrawLines(p, new[] { new PointF(cx + n, cy - n - l), new PointF(cx + n, cy - n), new PointF(cx + n + l, cy - n) }); g.DrawLine(p, cx + n, cy - n, cx + a, cy - a); g.DrawLines(p, new[] { new PointF(cx - n, cy + n + l), new PointF(cx - n, cy + n), new PointF(cx - n - l, cy + n) }); g.DrawLine(p, cx - n, cy + n, cx - a, cy + a); }
             }
@@ -518,11 +556,11 @@ Action<string> read = u => Later(() =>
         Splitter split; double[] splitStart; Point down; Tile downTile, dragTile, dragOver;
         Tile TileAt(Point p) => tiles.FirstOrDefault(t => layout.Tiles.ContainsKey(t.Item.Id) && t.Bounds.Contains(p));
         Splitter SplitAt(Point p) => layout.Splitters.Where(x => Rectangle.Inflate(x.Hit, S(1), S(1)).Contains(p)).OrderByDescending(x => x.Hit.Width * x.Hit.Height).FirstOrDefault();
-        string PartAt(Tile t, Point p) => t == null ? "" : BtnMore(t).Contains(p) ? "more" : BtnBig(t).Contains(p) ? "big" : t.Status != "" && t.Action != "" && ActionBox(t).Contains(p) ? "act" : t.QuotaRect.Contains(p) ? "quota" : p.Y < t.Bounds.Y + S(Head) ? "head" : "";
+        string PartAt(Tile t, Point p) => t == null ? "" : BtnMore(t).Contains(p) ? "more" : BtnBig(t).Contains(p) ? "big" : t.Status != "" && t.Action != "" && ActionBox(t).Contains(p) ? "act" : t.QuotaRect.Contains(p) ? "quota" : t.NameRect.Contains(p) ? "name" : p.Y < t.Bounds.Y + t.HeadH ? "head" : "";
         void Hover(Tile t, string part)
         {
             if (t != hoverTile || part != hoverPart) { var o = hoverTile; hoverTile = t; hoverPart = part; if (o != null) Canvas.Invalidate(o.Bounds); if (t != null) Canvas.Invalidate(t.Bounds); }
-            var u = t?.Usage; var s = part == "quota" ? (u != null && (u.Windows.Count > 0 || u.Extra != "" || u.Count != "") ? u.Full + "\n" + L.T("点击更新") : !t.Readable ? (t.Item.IsWeb ? "带 AiDeck 走一遍：点这里，再打开网站里显示剩余额度的那一页，以后自动更新" : "先添加它的网页版，在网页版里设置一次额度页，这里就能用") : t.NeedsSignIn || (u != null && u.Error == "login") ? L.F("软件自己的额度读不到。点一下，在 {0} 官网登录同一个账号，以后自动显示", t.Provider.Key) : u == null ? "正在读取" : "没读到。可能没登录，或网站改版了。点击重试") : part == "head" && t != null ? t.Item.Name + "\n" + L.T("拖动换位置，拖到窗口外就移出，双击放大") : part == "more" ? "菜单" : part == "big" ? (big == t ? "缩回" : "放大") : "";
+            var u = t?.Usage; var s = part == "name" ? "点击改名，按住可以拖动" : part == "quota" ? (u != null && (u.Windows.Count > 0 || u.Extra != "" || u.Count != "") ? u.Full + "\n" + L.T("点击更新") : !t.Readable ? (t.Item.IsWeb ? "带 AiDeck 走一遍：点这里，再打开网站里显示剩余额度的那一页，以后自动更新" : "先添加它的网页版，在网页版里设置一次额度页，这里就能用") : t.NeedsSignIn || (u != null && u.Error == "login") ? L.F("软件自己的额度读不到。点一下，在 {0} 官网登录同一个账号，以后自动显示", t.Provider.Key) : u == null ? "正在读取" : "没读到。可能没登录，或网站改版了。点击重试") : part == "head" && t != null ? t.Item.Name + "\n" + L.T("拖动换位置，拖到窗口外就移出，双击放大") : part == "more" ? "菜单" : part == "big" ? (big == t ? "缩回" : "放大") : "";
             s = L.T(s); if (s != tipText) { tipText = s; tip.SetToolTip(Canvas, s); }
         }
         void CanvasDown(object s, MouseEventArgs e)
@@ -535,12 +573,12 @@ Action<string> read = u => Later(() =>
             if (part == "act") { t.DoAction(); return; }
             if (part == "quota") pressQuota = t;
             split = t == null ? SplitAt(e.Location) : null; down = e.Location;
-            if (split != null) splitStart = split.Weights; else if (part == "head" || part == "quota") downTile = t;
+            if (split != null) splitStart = split.Weights; else if (part == "head" || part == "name" || part == "quota") downTile = t;
         }
         void CanvasMove(object s, MouseEventArgs e)
         {
             if (split != null) { if (pace.ElapsedMilliseconds < 15) return; pace.Restart(); Interactive = true; State.Weights[split.Key] = Grids.Drag(splitStart, split, split.Vertical ? e.X - down.X : e.Y - down.Y, S(120)); Relayout(); return; }
-            if (downTile != null && dragTile == null && Math.Abs(e.X - down.X) + Math.Abs(e.Y - down.Y) > S(8)) { dragTile = downTile; Canvas.Cursor = Cursors.SizeAll; }
+            if (downTile != null && dragTile == null && Math.Abs(e.X - down.X) + Math.Abs(e.Y - down.Y) > S(8)) { dragTile = downTile; Canvas.Cursor = Cursors.SizeAll; Canvas.Invalidate(); }
             if (dragTile != null)
             {
                 bool outside = !RectangleToScreen(ClientRectangle).Contains(Cursor.Position);
@@ -549,14 +587,14 @@ Action<string> read = u => Later(() =>
                 var h = HitBar(bar.PointToClient(Canvas.PointToScreen(e.Location))); if (h != barHover) { barHover = h; bar.Invalidate(); } return;
             }
             var t = TileAt(e.Location); var sp = t == null ? SplitAt(e.Location) : null;
-            Canvas.Cursor = sp != null ? (sp.Vertical ? Cursors.SizeWE : Cursors.SizeNS) : Cursors.Default; Hover(t, PartAt(t, e.Location));
+            Canvas.Cursor = sp != null ? (sp.Vertical ? Cursors.SizeWE : Cursors.SizeNS) : PartAt(t, e.Location) == "name" ? Cursors.IBeam : Cursors.Default; Hover(t, PartAt(t, e.Location));
         }
         Tile pressQuota;
         void CanvasUp(object s, MouseEventArgs e)
         {
             if (pressQuota != null) { var q = pressQuota; pressQuota = null; if (dragTile == null && TileAt(e.Location) == q && PartAt(q, e.Location) == "quota") Later(() => { if (q.Readable) q.QuotaClick(); else (q as WebTile)?.Teach(); }); }
             // 等鼠标松开再放大：按住时切换焦点会让鼠标状态丢失，窗口就像卡住了
-            if (pressBig != null) { var b = pressBig; pressBig = null; downTile = null; var at = PartAt(TileAt(e.Location), e.Location); if (TileAt(e.Location) == b && (at == "big" || at == "head")) Later(() => ToggleBig(b)); return; }
+            if (pressBig != null) { var b = pressBig; pressBig = null; downTile = null; var at = PartAt(TileAt(e.Location), e.Location); if (TileAt(e.Location) == b && (at == "big" || at == "head" || at == "name")) Later(() => ToggleBig(b)); return; }
             if (split != null) { State.Weights[split.Key] = Grids.Drag(splitStart, split, split.Vertical ? e.X - down.X : e.Y - down.Y, S(120)); split = null; Interactive = false; SaveSoon(); Relayout(); }
             if (dragTile != null && dragOut)
             {
@@ -569,9 +607,24 @@ Action<string> read = u => Later(() =>
                 else if (dragOver != null) { int a = tiles.IndexOf(dragTile), b = tiles.IndexOf(dragOver); tiles[a] = dragOver; tiles[b] = dragTile; var c = dragTile.Item.Cat; dragTile.Item.Cat = dragOver.Item.Cat; dragOver.Item.Cat = c; }
                 SaveSoon(); dragTile = dragOver = null; barHover = null; Canvas.Cursor = Cursors.Default; Relayout();
             }
+            else if (e.Button == MouseButtons.Left && downTile != null && TileAt(e.Location) == downTile && PartAt(downTile, down) == "name" && PartAt(downTile, e.Location) == "name") { var n = downTile; Later(() => EditName(n)); }
             downTile = null;
         }
-        void CanvasDouble(object s, MouseEventArgs e) { var t = TileAt(e.Location); if (PartAt(t, e.Location) == "head") pressBig = t; }
+
+        // ---------- the name, changed in place ----------
+        NameBox nameBox; Tile naming;
+        Rectangle NameSpot(Tile t) { int x = t.Bounds.X + S(43), h = nameBox == null ? S(24) : nameBox.PreferredHeight; return new Rectangle(x, t.Bounds.Y + (S(Head) - h) / 2, Math.Max(S(40), Math.Min(S(320), BtnBig(t).X - S(8) - x)), h); }
+        void EditName(Tile t)
+        {
+            if (closing || !tiles.Contains(t) || !layout.Tiles.ContainsKey(t.Item.Id)) return; nameBox?.Finish(true);
+            NameBox b = null; b = new NameBox(t.Item.Name, fName, name =>
+            {
+                nameBox = null; naming = null; if (name != t.Item.Name) { t.Item.Name = name; if (!closing) SaveSoon(); }
+                if (closing) return; Canvas.Invalidate(); Later(() => { bool had = b.Focused; Canvas.Controls.Remove(b); b.Dispose(); if (had && tiles.Contains(t)) t.Focus(); });
+            });
+            nameBox = b; naming = t; b.Bounds = NameSpot(t); Canvas.Controls.Add(b); b.BringToFront(); Canvas.Cursor = Cursors.Default; b.Focus(); b.SelectAll(); Repaint(t);
+        }
+        void CanvasDouble(object s, MouseEventArgs e) { var t = TileAt(e.Location); if (PartAt(t, e.Location) == "head" || PartAt(t, e.Location) == "name") pressBig = t; }
         public void ToggleBig(Tile t) { if (!tiles.Contains(t)) return; SetBig(big == t ? null : t); Relayout(); Later(t.Focus); }
         /// <summary>Lets one tile fill this window (or puts everything back). The size of the window itself never changes.</summary>
         void SetBig(Tile t) { if (big == t) return; downTile = dragTile = dragOver = null; hoverTile = null; big = t; if (t == null) Relayout(); }
@@ -586,7 +639,8 @@ Action<string> read = u => Later(() =>
         {
             var m = NewMenu(); var w = t as WebTile; var a = t as AppTile;
             Add(m.Items, "释放（以后不再自动打开）", () => Release(t, true)); m.Items.Add(new ToolStripSeparator());
-            Add(m.Items, big == t ? "缩回" : "放大", () => ToggleBig(t)); Add(m.Items, "改名…", () => Rename(t));
+            Add(m.Items, big == t ? "缩回" : "放大", () => ToggleBig(t)); Add(m.Items, "改名", () => Later(() => EditName(t)));
+            var tint = Add(m.Items, "颜色", null); for (int i = 1; i <= Theme.Tints.Length; i++) { int n = i; var one = Add(tint.DropDownItems, "", () => { t.Item.Tint = n; SaveSoon(); Repaint(t); }); one.Text = "■　" + L.T(Theme.Tints[n - 1][0]) + (t.Item.Tint == n ? "　✓" : ""); one.Tag = Theme.Dark ? Theme.Mix(Theme.Tint(n), Color.White, 0.55) : Theme.Tint(n); }
             var cat = Add(m.Items, "移到分类", null); foreach (var c in State.Cats) { var x = c; Add(cat.DropDownItems, c.Name, () => { t.Item.Cat = x.Id; SaveSoon(); Relayout(); }, t.Item.Cat == c.Id); }
             if (t.Readable) Add(m.Items, t.NeedsSignIn ? "登录后显示额度…" : "更新额度", t.QuotaClick);
             if (w != null && t.Provider != null && !t.Provider.Muse) { Add(m.Items, "设置额度页…", w.Teach); if (t.Route != null) Add(m.Items, "忘掉设置的额度页", () => { State.Routes.Remove(t.Provider.Key); t.Usage = null; SaveSoon(); Canvas.Invalidate(); }); }
@@ -609,7 +663,6 @@ Action<string> read = u => Later(() =>
             }
             return m;
         }
-        void Rename(Tile t) { using (var d = new Dialog("改名", Icon)) { var n = d.Field("名称", t.Item.Name, 240); d.Check = () => n.Text.Trim() == "" ? "名称不能空" : null; if (d.Ask(this, "保存")) { t.Item.Name = n.Text.Trim(); SaveSoon(); Canvas.Invalidate(); } } }
         void EditCommand(AppTile t)
         {
             using (var d = new Dialog("启动命令", Icon))
@@ -786,10 +839,10 @@ Action<string> read = u => Later(() =>
         public void ReturnWindows() { closing = true; foreach (var t in tiles.OfType<AppTile>()) t.Detach(); }
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            base.OnFormClosing(e); if (e.Cancel || closing) return;
+            base.OnFormClosing(e); if (e.Cancel || closing) return; nameBox?.Finish(true);
             SystemEvents.UserPreferenceChanged -= SystemThemeChanged; SystemEvents.PowerModeChanged -= PowerChanged; System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged -= NetworkChanged; tick.Stop(); follow.Stop(); if (hook1 != IntPtr.Zero) Native.UnhookWinEvent(hook1); if (hook2 != IntPtr.Zero) Native.UnhookWinEvent(hook2);
             KeepBounds();
-            ReturnWindows(); SaveNow(); foreach (var t in tiles) t.Dispose();
+            apps?.Dispose(); ReturnWindows(); SaveNow(); foreach (var t in tiles) t.Dispose();
         }
     }
 }

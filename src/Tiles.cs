@@ -18,7 +18,7 @@ namespace AiDeck
         public Image Icon; public string Status = "", Action = "";
         public virtual bool InUse => false;   // the keyboard goes to this one
         public bool Fresh;      // a message came that nobody has looked at yet
-        public Usage Usage; public Rectangle QuotaRect; public readonly Provider Provider; protected DateTime nextUsage = DateTime.Now.AddSeconds(12); protected int fails; bool reading;
+        public Usage Usage; public Rectangle QuotaRect, NameRect; public int HeadH; public bool TwoRows; public readonly Provider Provider; protected DateTime nextUsage = DateTime.Now.AddSeconds(12); protected int fails; bool reading;
         protected Tile(Item i, MainForm m) { Item = i; Main = m; Provider = Provider.Of(i); }
         /// <summary>The sign-in that the allowance is read with: a web tile's own, or a separate one for a desktop program.</summary>
         protected string QuotaProfile => Item.IsWeb ? "p" + Item.Id : "q" + (Item.QuotaId != "" ? Item.QuotaId : Item.Id);

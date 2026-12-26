@@ -135,6 +135,14 @@ namespace AiDeck
                 if (IsDisposed) return; Done(c);
             }
         }
+        /// <summary>Moves a file here that a docked program has just downloaded. Returns where it is now, or null.</summary>
+        public async void Fetch(string from, Action<string> moved)
+        {
+            var c = Expect(Path.GetFileName(from)); if (c == null) return; string to = null;
+            try { await Task.Run(() => { File.Move(from, c.Path); File.SetCreationTimeUtc(c.Path, DateTime.UtcNow); }); to = c.Path; }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { if (File.Exists(c.Path) && !File.Exists(from)) to = c.Path; else Program.Note("中转: " + e.Message); }
+            if (IsDisposed) return; if (Coming.Remove(c)) { sign = "?"; Reload(); } if (to != null) moved(to);
+        }
         public string Put(string name, byte[] data)
         {
             var c = Expect(name); if (c == null) return null;

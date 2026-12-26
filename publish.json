@@ -1,13 +1,13 @@
 {
   "name": "AiDeck",
   "repo": "jayjayhow0419/aideck",
-  "version": "0.6.4",
-  "title": "AiDeck 0.6.4",
-  "message": "Add release files for AiDeck 0.6.4",
+  "version": "0.6.7",
+  "title": "AiDeck 0.6.7",
+  "message": "Add release files for AiDeck 0.6.7",
   "description": "Windows app that keeps all your AI apps in one window: multiple accounts, quota display. 把所有 AI 放进一个窗口，多账号，显示剩余额度。",
   "visibility": "public",
   "source": ["src/", "lib/", "tests/", "docs/", "README.md", "README.en.md", "CHANGELOG.md", "CHANGELOG.en.md", "AGENTS.md", "RELEASE_NOTES.md", "LICENSE", "THIRD-PARTY-NOTICES.txt", "AiDeck.csproj", "installer.nsi", ".gitignore", "publish.json"],
   "exclude": [],
-  "assets": ["release/AiDeck-Setup-0.6.4.exe", "release/AiDeck-Portable-0.6.4.zip", "release/AiDeck-Setup.exe", "release/SHA256.txt"],
+  "assets": ["release/AiDeck-Setup-0.6.7.exe", "release/AiDeck-Portable-0.6.7.zip", "release/AiDeck-Setup.exe", "release/SHA256.txt"],
   "notes": "RELEASE_NOTES.md"
 }

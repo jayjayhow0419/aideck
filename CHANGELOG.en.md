@@ -4,6 +4,21 @@
 
 Downloads are in [Releases](../../releases). Installed copies from 0.5.0 on can update themselves: ☰ → Check for updates.
 
+## 0.6.7 · 2026-12-26
+
+- **Click a name to change it**: type right in the title bar; a click anywhere else, or Enter, saves it, and Esc cancels
+
+## 0.6.6 · 2026-12-26
+
+- **A colour for each window, larger names**: several windows of the same AI are easy to tell apart, and the one in use has a solid colour. Change it with ⋯ → Colour
+- **Allowances are always shown in full**: the figures grow and shrink with the window; a narrow window gives them a row of their own below the name
+- **Clearer swapping**: drag a title onto another window and it says which one you will swap with; drop it to swap
+
+## 0.6.5 · 2026-12-26
+
+- **Desktop apps too**: files that a docked AI app such as Claude downloads move to the shelf by themselves; an app dragged out of AiDeck saves in its own way
+- The message has a "Back to Downloads" button. To turn it all off: ⋯ on the shelf → Put downloads on the shelf
+
 ## 0.6.4 · 2026-12-26
 
 - **File shelf**: files you download in a page wait at the bottom of the window, ready to be dragged into any chat. It shows the latest and the previous file; open the folder, delete one or clear all (to the Recycle Bin), or choose another drive

@@ -3,7 +3,7 @@ Unicode true
 !include "LogicLib.nsh"
 !include "x64.nsh"
 !include "FileFunc.nsh"
-!define VER "0.6.4"
+!define VER "0.6.7"
 !define UN "Software\Microsoft\Windows\CurrentVersion\Uninstall\AiDeck"
 Name "AiDeck"
 OutFile "dist/AiDeck-Setup.exe"
@@ -20,7 +20,7 @@ InstallDirRegKey HKCU "Software\AiDeck" "InstallDir"
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
-VIProductVersion "0.6.4.0"
+VIProductVersion "0.6.7.0"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "ProductName" "AiDeck"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileDescription" "AiDeck 安装程序"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileVersion" "${VER}"

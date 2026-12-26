@@ -212,6 +212,33 @@ Claude 显示下次重置时间；Antigravity 的 Gemini 和 Claude/GPT 分开�
 窗口大小和位置拖完马上保存；切到别的分类，网页也照常收消息；桌面软件拖出去再放回来，不用重新登录额度。|Window size and position are saved right away; pages keep receiving messages while another group is shown; a desktop app dragged out and back keeps its quota sign-in.|視窗大小和位置拖完馬上儲存；切到別的分類，網頁也照常收訊息；桌面軟體拖出去再放回來，不用重新登入額度。|ウィンドウの大きさと位置をすぐに保存。別のグループを表示中もページは受信を続けます。デスクトップアプリを出し入れしても残量のログインは保たれます。|창 크기와 위치를 바로 저장합니다. 다른 그룹을 보는 동안에도 페이지가 메시지를 계속 받습니다. 데스크톱 앱을 꺼냈다 다시 넣어도 한도 로그인이 유지됩니다.
 都是自动的，不用设置。|All automatic, nothing to set up.|都是自動的，不用設定。|すべて自動で、設定は不要です。|모두 자동이며 설정할 필요가 없습니다.
 每次更新后自动出现一次，写明最近几版的全部功能和用法，新的标着“新”。|Shown once after every update, with everything from the recent versions and how to use it. New things are marked.|每次更新後自動出現一次，寫明最近幾版的全部功能和用法，新的標著「新」。|更新のたびに一度表示し、最近のバージョンの全機能と使い方を載せます。新しいものには印が付きます。|업데이트할 때마다 한 번 나타나 최근 버전의 모든 기능과 사용 방법을 보여 줍니다. 새로운 것은 표시됩니다.
+放回下载文件夹|Back to Downloads|放回下載資料夾|ダウンロードに戻す|다운로드 폴더로 되돌리기
+桌面软件下载的文件也进中转条|Downloads of desktop apps too|桌面軟體下載的檔案也進中轉條|デスクトップアプリのダウンロードも|데스크톱 앱의 다운로드도
+Claude 这类桌面软件放在 AiDeck 里用时，点下载，文件会自动进中转条。|When you download in a desktop app such as Claude inside AiDeck, the file goes to the shelf by itself.|Claude 這類桌面軟體放在 AiDeck 裡用時，點下載，檔案會自動進中轉條。|AiDeck の中で Claude などのデスクトップアプリからダウンロードすると、ファイルは自動で一時置き場に入ります。|AiDeck 안에서 Claude 같은 데스크톱 앱으로 다운로드하면 파일이 자동으로 보관함에 들어갑니다.
+不用设置。文件会先出现在“下载”文件夹，下完一两秒后挪过来。把软件拖出 AiDeck，就照它自己的方式存。不想要：中转条的 ⋯ → 下载的文件放进中转条。|Nothing to set up. The file first lands in Downloads and moves over a second or two after it is complete. An app dragged out of AiDeck saves in its own way. To turn it off: ⋯ on the shelf → Put downloads on the shelf.|不用設定。檔案會先出現在「下載」資料夾，下完一兩秒後挪過來。把軟體拖出 AiDeck，就照它自己的方式存。不想要：中轉條的 ⋯ → 下載的檔案放進中轉條。|設定は不要です。まず「ダウンロード」に保存され、完了の1〜2秒後に移動します。AiDeck の外に出したアプリは、そのアプリの方法で保存します。オフにするには一時置き場の ⋯ から。|설정할 필요가 없습니다. 먼저 다운로드 폴더에 저장되고 완료 1~2초 뒤에 옮겨집니다. AiDeck 밖으로 꺼낸 앱은 원래 방식대로 저장합니다. 끄려면 보관함의 ⋯에서 바꾸세요.
+正在移动「{0}」|Moving ""{0}""|正在移動「{0}」|「{0}」を移動中|""{0}"" 이동 중
+松手，和「{0}」互换位置|Drop to swap with ""{0}""|放開，和「{0}」互換位置|離すと「{0}」と入れ替わります|놓으면 ""{0}""와(과) 자리를 바꿉니다
+颜色|Colour|顏色|色|색
+蓝|Blue|藍|青|파랑
+橙|Orange|橙|オレンジ|주황
+绿|Green|綠|緑|초록
+紫|Purple|紫|紫|보라
+粉|Pink|粉|ピンク|분홍
+青|Teal|青|青緑|청록
+棕|Brown|棕|茶|갈색
+湖蓝|Lake blue|湖藍|水色|하늘색
+金|Gold|金|金|금색
+灰|Grey|灰|グレー|회색
+每一格一个颜色，名字更大|A colour for each window, larger names|每一格一個顏色，名字更大|ウィンドウごとの色と大きな名前|창마다 다른 색과 큰 이름
+同一个 AI 开了好几个，也能一眼分清哪个是哪个。正在用的那一格是实色。|Several windows of the same AI are easy to tell apart. The one in use has a solid colour.|同一個 AI 開了好幾個，也能一眼分清哪個是哪個。正在用的那一格是實色。|同じ AI をいくつ開いても、ひと目で見分けられます。使用中のウィンドウは濃い色になります。|같은 AI를 여러 개 열어도 한눈에 구분됩니다. 사용 중인 창은 진한 색입니다.
+颜色自动分好。想换：点那一格的 ⋯ → 颜色；改名字：⋯ → 改名。换位置：按住标题，拖到另一格上松手，两格就互换。|Colours are given by themselves. To change: ⋯ on the window → Colour; to rename: ⋯ → Rename. To move: drag a title onto another window and drop it to swap the two.|顏色自動分好。想換：點那一格的 ⋯ → 顏色；改名字：⋯ → 改名。換位置：按住標題，拖到另一格上放開，兩格就互換。|色は自動で決まります。変更は ⋯ → 色、名前は ⋯ から。移動はタイトルを別のウィンドウの上へドラッグして離すと入れ替わります。|색은 자동으로 정해집니다. 바꾸려면 ⋯ → 색, 이름도 ⋯에서 바꿉니다. 자리를 바꾸려면 제목을 다른 창 위로 끌어 놓으세요.
+额度始终显示完整|Allowances are always shown in full|額度始終顯示完整|残量はいつも全部表示|한도는 항상 전부 표시
+额度的字随格子宽窄变大变小，不会被截断。|The figures grow and shrink with the window and are never cut off.|額度的字隨格子寬窄變大變小，不會被截斷。|文字の大きさはウィンドウの幅に合わせて変わり、途中で切れません。|글자 크기가 창 너비에 맞춰 바뀌며 잘리지 않습니다.
+不用设置。格子窄的时候，额度单独占名字下面一行；点额度可以马上重新读取。|Nothing to set up. In a narrow window they have a row of their own below the name; click them to read them again.|不用設定。格子窄的時候，額度單獨占名字下面一行；點額度可以馬上重新讀取。|設定は不要です。幅が狭いときは名前の下の行に表示されます。クリックすると読み直します。|설정할 것은 없습니다. 창이 좁으면 이름 아래 줄에 따로 표시됩니다. 누르면 다시 읽습니다.
+点击改名，按住可以拖动|Click to rename, hold to drag|點擊改名，按住可以拖動|クリックで名前を変更、押したままドラッグで移動|클릭하면 이름 변경, 누른 채 끌면 이동
+点名字直接改|Click a name to change it|點名字直接改|名前をクリックして変更|이름을 눌러 바로 변경
+不用再打开菜单。|No menu needed.|不用再打開選單。|メニューを開く必要はありません。|메뉴를 열 필요가 없습니다.
+点一下格子顶部的名字，直接打字；点其他地方或按回车就自动保存，按 Esc 放弃。|Click the name at the top of a window and type. A click anywhere else, or Enter, saves it; Esc cancels.|點一下格子頂部的名字，直接打字；點其他地方或按 Enter 就自動儲存，按 Esc 放棄。|ウィンドウ上部の名前をクリックして入力します。ほかの場所をクリックするか Enter で保存、Esc で取り消します。|창 위쪽의 이름을 누르고 입력하세요. 다른 곳을 누르거나 Enter를 누르면 저장되고, Esc는 취소입니다.
 编程|Coding|程式開發|開発|코딩
 全部|All|全部|すべて|전체
 电脑上的 AI 软件（正在查找…）|AI apps on this PC (searching…)|電腦上的 AI 軟體（正在尋找…）|この PC の AI アプリ（検索中…）|이 PC의 AI 앱 (찾는 중…)

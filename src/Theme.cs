@@ -25,6 +25,12 @@ namespace AiDeck
             else { Back = C("#ECEFF5"); Card = C("#FFFFFF"); Hover = C("#E0E4ED"); Line = C("#D8DDE7"); Text = C("#1C1E24"); Dim = C("#626978"); Accent = C("#4B5CE0"); Soft = C("#EDF0FF"); Shelf = C("#D3EFEC"); ShelfCard = C("#FFFFFF"); ShelfHover = C("#EAF9F7"); ShelfLine = C("#9FD3CD"); }
             Ink = C(Dark ? "#6FD8CC" : "#0B6B62");
         }
+        /// <summary>One colour for each window, so that several accounts of the same service can be told apart. White text is readable on all of them.</summary>
+        public static readonly string[][] Tints = { new[] { "蓝", "#3458D4" }, new[] { "橙", "#B34A08" }, new[] { "绿", "#23763A" }, new[] { "紫", "#7A3CC2" }, new[] { "粉", "#BC2660" }, new[] { "青", "#0A7370" }, new[] { "棕", "#7B5028" }, new[] { "湖蓝", "#0B6E8F" }, new[] { "金", "#866000" }, new[] { "灰", "#4C5768" } };
+        public static Color Tint(int n) => C(Tints[Math.Max(0, Math.Min(Tints.Length - 1, n - 1))][1]);
+        public static Color Mix(Color a, Color b, double k) => Color.FromArgb((int)(a.R + (b.R - a.R) * k), (int)(a.G + (b.G - a.G) * k), (int)(a.B + (b.B - a.B) * k));
+        /// <summary>The first colour that is used least.</summary>
+        public static int NextTint(System.Collections.Generic.IEnumerable<int> used) { var n = new int[Tints.Length]; foreach (var u in used) if (u >= 1 && u <= n.Length) n[u - 1]++; int best = 0; for (int i = 1; i < n.Length; i++) if (n[i] < n[best]) best = i; return best + 1; }
         public static Color C(string s) { try { return ColorTranslator.FromHtml(s); } catch (Exception) { return Color.Gray; } }
 
         public static GraphicsPath Round(Rectangle r, int rad, bool topOnly = false)
@@ -51,7 +57,7 @@ namespace AiDeck
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 Fill(e.Graphics, new Rectangle(4, 1, e.Item.Width - 8, e.Item.Height - 2), 5, Hover);
             }
-            protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e) { e.TextColor = e.Item.Enabled ? Text : Dim; base.OnRenderItemText(e); }
+            protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e) { e.TextColor = e.Item.Tag is Color ? (Color)e.Item.Tag : e.Item.Enabled ? Text : Dim; base.OnRenderItemText(e); }
             protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e) { e.ArrowColor = Dim; base.OnRenderArrow(e); }
             protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e) { using (var p = new Pen(Line)) e.Graphics.DrawLine(p, 10, e.Item.Height / 2, e.Item.Width - 10, e.Item.Height / 2); }
             protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e) { TextRenderer.DrawText(e.Graphics, "✓", e.Item.Font, e.ImageRectangle, Accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter); }

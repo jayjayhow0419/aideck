@@ -18,6 +18,7 @@ namespace AiDeck
         public bool QuotaSignedIn;              // the person signed in to see this program's allowance
         public string QuotaId = "";             // whose sign-in is used for that, "" = its own
         public long LastHwnd, LastPid;         // window used last time, to find it again
+        public int Tint;                      // colour of its title bar, 1… ; 0 = none chosen yet
         public int Zoom;                      // percent, 0 = follow the tile's width
         public bool IsWeb => Kind == "web";
     }

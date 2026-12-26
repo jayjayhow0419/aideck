@@ -50,7 +50,7 @@ namespace AiDeck
             Func<Window, int, bool, bool, Chip> named = (w, time, small, name) => { var c = one(w, time, small); c.Label = ((name ? w.Group : "") + " " + c.Label).Trim(); return c; };
             Func<int, List<Chip>> full = time => groups.SelectMany(g => g.Select((w, i) => named(w, time, false, i == 0))).ToList();
             Func<Window, Chip> bare = w => new Chip { Label = w.Group, Value = Usage.Pct(w.Left), Left = w.Left };
-            return new List<List<Chip>> { full(2), full(1), full(0), tight.Select(w => named(w, 1, true, true)).ToList(), tight.Select(w => named(w, 0, true, true)).ToList(), tight.Select(bare).ToList(),
+            return new List<List<Chip>> { full(2), full(1), full(0), groups.SelectMany(g => g.Select((w, i) => named(w, 0, true, i == 0))).ToList(), tight.Select(w => named(w, 1, true, true)).ToList(), tight.Select(w => named(w, 0, true, true)).ToList(), tight.Select(bare).ToList(),
                 new List<Chip> { named(t, 0, true, true) }, new List<Chip> { bare(t) }, new List<Chip> { new Chip { Value = Usage.Pct(t.Left), Left = t.Left } } };
         }
 
@@ -62,6 +62,26 @@ namespace AiDeck
             int n = new[] { c.Label, c.Value, c.Tail }.Count(x => x != ""); return Wide(g, c.Label, small) + Wide(g, c.Value, bold) + Wide(g, c.Tail, small) + Px(4, k) * (n - 1) + Px(16, k);
         }
         public static int Width(Graphics g, List<Chip> way, Font small, Font bold, float k) => way.Sum(c => Width(g, c, small, bold, k)) + Px(4, k) * (way.Count - 1);
+
+        /// <summary>The capsules get larger in a wide window and smaller in a narrow one.</summary>
+        public static double Best(double width) => Math.Max(1, Math.Min(1.3, 1 + (width - 260) / 900));
+        /// <summary>
+        /// Picks a way and a size so that nothing is ever cut off. First the most detailed way that is easy to read, then all limits
+        /// in small print, and only then fewer of them. wide(way, size) = its width.
+        /// </summary>
+        public static bool Fit(List<List<Chip>> ways, double room, double best, Func<List<Chip>, double, double> wide, out List<Chip> way, out double size)
+        {
+            way = null; size = 1; if (ways.Count == 0) return false; int all = ways.Max(w => w.Count(c => c.Left >= 0));
+            foreach (var step in new[] { new { Low = 0.95, All = true }, new { Low = 0.7, All = true }, new { Low = 0.85, All = false }, new { Low = 0.55, All = false } })
+                foreach (var w in ways) { if (step.All && w.Count(c => c.Left >= 0) < all) continue; for (double z = best; z >= step.Low - 0.001; z -= 0.05) if (wide(w, z) <= room) { way = w; size = z; return true; } }
+            return false;
+        }
+        static readonly Dictionary<string, Font> fonts = new Dictionary<string, Font>();
+        /// <summary>Kept, because a title bar is painted often and there are only a few sizes.</summary>
+        public static Font At(double px, bool bold)
+        {
+            float s = (float)(Math.Round(px * 4) / 4); var key = s + (bold ? "b" : ""); Font f; if (!fonts.TryGetValue(key, out f)) fonts[key] = f = new Font(Theme.FontName, s, bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel); return f;
+        }
 
         /// <summary>Paints one way so that it ends at x = right, in a title bar that starts at y and is h high.</summary>
         public static Rectangle Paint(Graphics g, List<Chip> way, int right, int y, int h, Font small, Font bold, float k, bool hot)
